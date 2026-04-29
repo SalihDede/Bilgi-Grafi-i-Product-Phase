@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import './App.css'
 import GraphCanvas from './GraphCanvas'
 import ResultCard  from './ResultCard'
+import TripleComparisonTable from './TripleComparisonTable'
 
 const GROUPS = [
   {
@@ -429,6 +430,8 @@ function App() {
                 </div>
               )}
             </div>
+
+            <TripleComparisonTable cards={cards} />
           </section>
         )}
       </main>
