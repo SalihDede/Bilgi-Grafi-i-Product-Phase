@@ -92,10 +92,55 @@
   font-weight: 600;
 }
 
+.studio-controls,
 .studio-nav {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 12px;
+}
+
+.control-group {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.control-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 900;
+}
+
+.segmented-options {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.segmented-option {
+  min-height: 34px;
+  padding: 0 12px;
+  border: none;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.48);
+  color: #53635f;
+  cursor: pointer;
+  text-align: left;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.segmented-option.active {
+  background: rgba(255, 255, 255, 0.9);
+  color: var(--secondary);
+  box-shadow: inset 4px 0 0 var(--primary), var(--ambient-shadow);
+}
+
+.segmented-option:hover {
+  color: var(--text);
 }
 
 .studio-nav-item {
@@ -114,6 +159,10 @@
   background: rgba(255, 255, 255, 0.78);
   color: var(--blue);
   box-shadow: var(--ambient-shadow);
+}
+
+.studio-nav-item.muted {
+  color: rgba(83, 99, 95, 0.62);
 }
 
 .studio-nav-item:not(.active) .nav-icon {
@@ -395,6 +444,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 20px;
 }
 
 .comparison-header h2 {
@@ -417,9 +467,34 @@
   text-transform: uppercase;
 }
 
-.comparison-header strong {
+.comparison-actions {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.comparison-actions strong {
   color: var(--secondary);
   font: 800 18px 'Manrope', sans-serif;
+}
+
+.add-slot-button {
+  min-width: 118px;
+  height: 38px;
+  border: none;
+  border-radius: 8px;
+  background: linear-gradient(135deg, var(--primary), #2fb7a9);
+  color: #073f39;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 900;
+  box-shadow: 0 10px 24px rgba(4, 226, 201, 0.16);
+}
+
+.add-slot-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.42;
+  box-shadow: none;
 }
 
 .results-row {
@@ -441,6 +516,41 @@
   border-radius: 8px;
   background: rgba(255, 255, 255, 0.56);
   box-shadow: var(--ambient-shadow);
+}
+
+.plus-slot-button {
+  min-width: 210px;
+  min-height: 112px;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  border: none;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.72);
+  color: var(--secondary);
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 900;
+  box-shadow: var(--ambient-shadow);
+}
+
+.plus-slot-button span {
+  width: 34px;
+  height: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: linear-gradient(135deg, var(--primary), #2fb7a9);
+  color: #073f39;
+  font-size: 24px;
+  line-height: 1;
+}
+
+.plus-slot-button:hover {
+  color: var(--text);
 }
 
 /* Result card */

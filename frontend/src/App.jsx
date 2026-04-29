@@ -1,7 +1,6 @@
 import { useState, useEffect } from 'react'
 import './App.css'
 import GraphCanvas from './GraphCanvas'
-import PlusGraph   from './PlusGraph'
 import ResultCard  from './ResultCard'
 
 const GROUPS = [
@@ -63,13 +62,38 @@ const GROUPS = [
 
 const MAX = 300
 
+const KG_OPTIONS = [
+  { id: 'kggen', label: 'KG-GEN' },
+  { id: 'wicontic', label: 'Wicontic' },
+  { id: 'wikipedia', label: 'Wikipedia' },
+]
+
+const PROMPT_OPTIONS = [
+  { id: 'temel', label: 'Temel Prompt' },
+  { id: 'dspy', label: 'DSPy' },
+  { id: 'textgrad', label: 'TextGrad' },
+]
+
+const EMBEDDING_OPTIONS = [
+  { id: 'contriever', label: 'Contriever' },
+  { id: 'bge_m3', label: 'BGE-M3' },
+  { id: 'turkish_e5_large', label: 'Turkish E5' },
+  { id: 'mft_random', label: 'MFT Random' },
+]
+
+function getOptionLabel(options, id) {
+  return options.find(option => option.id === id)?.label || id
+}
+
 function App() {
   const [text, setText]           = useState('')
   const [models, setModels]       = useState([])
   const [model, setModel]         = useState('')
   const [submitted, setSubmitted] = useState(false)
-  const [expanded, setExpanded]   = useState(false)
   const [cards, setCards]         = useState([])
+  const [selectedKg, setSelectedKg] = useState('wikipedia')
+  const [selectedPrompt, setSelectedPrompt] = useState('temel')
+  const [selectedEmbedding, setSelectedEmbedding] = useState('contriever')
 
   useEffect(() => {
     fetch('/api/models')
@@ -87,6 +111,19 @@ function App() {
     setSubmitted(true)
   }
 
+  function handleAddSlot() {
+    handleGraphSend({
+      kg: selectedKg,
+      kgLabel: getOptionLabel(KG_OPTIONS, selectedKg),
+      prompt: selectedPrompt,
+      promptLabel: getOptionLabel(PROMPT_OPTIONS, selectedPrompt),
+      embedding: selectedKg === 'wicontic' ? selectedEmbedding : null,
+      embeddingLabel: selectedKg === 'wicontic'
+        ? getOptionLabel(EMBEDDING_OPTIONS, selectedEmbedding)
+        : null,
+    })
+  }
+
   async function handleGraphSend(sel) {
     if (cards.length >= 3) return
     const cardId = Date.now()
@@ -102,7 +139,6 @@ function App() {
       triplets:       [],
       highlight:      [],
     }])
-    setExpanded(false)
 
     try {
       const res = await fetch('/api/extract', {
@@ -148,18 +184,78 @@ function App() {
           </div>
         </section>
 
-        <nav className="studio-nav" aria-label="Workflow">
-          <div className="studio-nav-item active">
+        <div className="studio-controls">
+          <section className="control-group" aria-labelledby="prompt-tech-title">
+            <div className="control-title" id="prompt-tech-title">
+              <span className="nav-icon" aria-hidden="true">P</span>
+              Prompt Tech
+            </div>
+            <div className="segmented-options">
+              {PROMPT_OPTIONS.map(option => (
+                <button
+                  key={option.id}
+                  className={`segmented-option ${selectedPrompt === option.id ? 'active' : ''}`}
+                  type="button"
+                  onClick={() => setSelectedPrompt(option.id)}
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
+          </section>
+
+          <section className="control-group" aria-labelledby="source-title">
+            <div className="control-title" id="source-title">
+              <span className="nav-icon" aria-hidden="true">S</span>
+              Source
+            </div>
+            <div className="segmented-options">
+              {KG_OPTIONS.map(option => (
+                <button
+                  key={option.id}
+                  className={`segmented-option ${selectedKg === option.id ? 'active' : ''}`}
+                  type="button"
+                  onClick={() => setSelectedKg(option.id)}
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
+          </section>
+
+          {selectedKg === 'wicontic' && (
+            <section className="control-group" aria-labelledby="embedding-title">
+              <div className="control-title" id="embedding-title">
+                <span className="nav-icon" aria-hidden="true">M</span>
+                Embedding Model
+              </div>
+              <select
+                className="model-select"
+                value={selectedEmbedding}
+                onChange={e => setSelectedEmbedding(e.target.value)}
+              >
+                {EMBEDDING_OPTIONS.map(option => (
+                  <option key={option.id} value={option.id}>{option.label}</option>
+                ))}
+              </select>
+            </section>
+          )}
+        </div>
+
+        <nav className="studio-nav" aria-label="Selected workflow">
+          <div className="studio-nav-item">
             <span className="nav-icon" aria-hidden="true">P</span>
-            Prompt Tech
+            {getOptionLabel(PROMPT_OPTIONS, selectedPrompt)}
           </div>
           <div className="studio-nav-item">
             <span className="nav-icon" aria-hidden="true">S</span>
-            Source
+            {getOptionLabel(KG_OPTIONS, selectedKg)}
           </div>
-          <div className="studio-nav-item">
+          <div className={`studio-nav-item ${selectedKg === 'wicontic' ? '' : 'muted'}`}>
             <span className="nav-icon" aria-hidden="true">M</span>
-            Model Selection
+            {selectedKg === 'wicontic'
+              ? getOptionLabel(EMBEDDING_OPTIONS, selectedEmbedding)
+              : 'Embedding not required'}
           </div>
         </nav>
 
@@ -245,7 +341,17 @@ function App() {
                 <h2>Comparison Slots</h2>
                 <span>Live benchmark</span>
               </div>
-              <strong>{cards.length}/3</strong>
+              <div className="comparison-actions">
+                <strong>{cards.length}/3</strong>
+                <button
+                  className="add-slot-button"
+                  type="button"
+                  disabled={cards.length >= 3}
+                  onClick={handleAddSlot}
+                >
+                  Add Slot
+                </button>
+              </div>
             </div>
             <div className="results-row">
               {cards.map(card => (
@@ -257,12 +363,10 @@ function App() {
               ))}
               {cards.length < 3 && (
                 <div className="plus-slot">
-                  <PlusGraph
-                    key={cards.length}
-                    expanded={expanded}
-                    onToggle={() => setExpanded(e => !e)}
-                    onSend={handleGraphSend}
-                  />
+                  <button className="plus-slot-button" type="button" onClick={handleAddSlot}>
+                    <span>+</span>
+                    Add configured slot
+                  </button>
                 </div>
               )}
             </div>
