@@ -1,10 +1,16 @@
-@import url('https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,700;1,400&family=Inter:wght@400;500&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Manrope:wght@700;800&display=swap');
 
 :root {
-  --bg:        #E8E5DF;
-  --text:      #111111;
-  --accent:    #1B44D8;
-  --secondary: #888888;
+  --surface: #eef6f4;
+  --surface-panel: #e6eefb;
+  --surface-card: #ffffff;
+  --text: #1b2523;
+  --muted: #707976;
+  --primary: #04e2c9;
+  --secondary: #488177;
+  --tertiary: #ffd85e;
+  --blue: #2467d8;
+  --ambient-shadow: 0 12px 32px rgba(112, 121, 118, 0.08);
 }
 
 *, *::before, *::after {
@@ -14,8 +20,15 @@
 }
 
 body {
-  background: var(--bg);
+  background: var(--surface);
   color: var(--text);
   font-family: 'Inter', sans-serif;
   min-height: 100vh;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
 }

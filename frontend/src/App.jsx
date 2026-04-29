@@ -131,30 +131,94 @@ function App() {
   }
 
   return (
-    <>
+    <div className="app-shell">
       <GraphCanvas groups={GROUPS} hidden={isActive} />
 
+      <aside className="studio-sidebar" aria-label="Experiment setup">
+        <div className="brand-lockup">
+          <span>Research</span>
+          <strong>Studio</strong>
+        </div>
+
+        <section className="setup-card">
+          <div className="setup-icon" aria-hidden="true">E</div>
+          <div>
+            <h2>Experiment Setup</h2>
+            <p>v2.4.1-alpha</p>
+          </div>
+        </section>
+
+        <nav className="studio-nav" aria-label="Workflow">
+          <div className="studio-nav-item active">
+            <span className="nav-icon" aria-hidden="true">P</span>
+            Prompt Tech
+          </div>
+          <div className="studio-nav-item">
+            <span className="nav-icon" aria-hidden="true">S</span>
+            Source
+          </div>
+          <div className="studio-nav-item">
+            <span className="nav-icon" aria-hidden="true">M</span>
+            Model Selection
+          </div>
+        </nav>
+
+        <div className="sidebar-field">
+          <label className="model-label" htmlFor="model-select">Model Selection</label>
+          <select
+            id="model-select"
+            className="model-select"
+            value={model}
+            onChange={e => setModel(e.target.value)}
+          >
+            {models.map(m => (
+              <option key={m.id} value={m.id}>{m.label}</option>
+            ))}
+          </select>
+        </div>
+
+      </aside>
+
       <main className={`page ${submitted ? 'submitted' : ''}`}>
+        <header className="topbar">
+          <nav className="topbar-tabs" aria-label="Views">
+            <button className="topbar-tab active" type="button">Overview</button>
+          </nav>
+          <div className="topbar-actions">
+            <button className="run-button" type="button" disabled={!text.trim()} onClick={handleSend}>
+              Run Comparison
+            </button>
+          </div>
+        </header>
+
         <div className={`container ${submitted ? 'submitted' : ''}`}>
-          <h1 className="title">Bilgi Grafiği Üretimi</h1>
+          <section className="hero-copy">
+            <div>
+              <h1 className="title">Empirical Canvas</h1>
+              <p className="subtitle">
+                Configure and benchmark information extraction strategies using
+                diverse prompting frameworks and retrieval sources.
+              </p>
+            </div>
+            <div className="summary-pills" aria-label="Experiment summary">
+              <div className="summary-pill">
+                <span>Active Slots</span>
+                <strong>{String(cards.length).padStart(2, '0')}</strong>
+              </div>
+              <div className="summary-pill">
+                <span>Limit</span>
+                <strong>{cards.length}/3</strong>
+              </div>
+            </div>
+          </section>
 
-          <p className={`subtitle ${isActive ? 'hidden' : ''}`}>
-            MEF Üniversitesi Bilgisayar Mühendisliği Bitirme Projesi — Düzensiz
-            metinden farklı tekniklerle standart bilgi grafiği üçlüsü çıkarımı
-          </p>
-
-          <div className={`input-wrapper ${submitted ? 'submitted' : ''}`}>
+          <section className={`input-wrapper ${submitted ? 'submitted' : ''}`}>
             <div className="input-header">
-              <span className="model-label">Model Seç</span>
-              <select
-                className="model-select"
-                value={model}
-                onChange={e => setModel(e.target.value)}
-              >
-                {models.map(m => (
-                  <option key={m.id} value={m.id}>{m.label}</option>
-                ))}
-              </select>
+              <div>
+                <span className="input-kicker">Input Paragraph</span>
+                <h2>Research Text</h2>
+              </div>
+              <span className="input-status">Ready for benchmark</span>
             </div>
             <div className="textarea-wrapper">
               <textarea
@@ -164,41 +228,48 @@ function App() {
                 placeholder="Ey Türk gençliği! Birinci vazifen; Türk istiklalini, Türk cumhuriyetini, ilelebet muhafaza ve müdafaa etmektir."
                 rows={6}
               />
-              <button className="send-btn" disabled={!text.trim()} onClick={handleSend}>
-                <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-                  <path d="M2 14L14 2M14 2H5M14 2V11" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/>
-                </svg>
-              </button>
             </div>
-            <span className={`char-count ${text.length === MAX ? 'limit' : ''}`}>
-              {text.length} / {MAX}
-            </span>
-          </div>
+            <div className="input-metrics">
+              <span className={`char-count ${text.length === MAX ? 'limit' : ''}`}>
+                Characters <strong>{text.length}</strong> / {MAX}
+              </span>
+              <span>Tokens <strong>{Math.ceil(text.trim().length / 4) || 0}</strong></span>
+            </div>
+          </section>
         </div>
 
         {submitted && (
-          <div className="results-row">
-            {cards.map(card => (
-              <ResultCard
-                key={card.id}
-                {...card}
-                onDelete={() => setCards(prev => prev.filter(c => c.id !== card.id))}
-              />
-            ))}
-            {cards.length < 3 && (
-              <div className="plus-slot">
-                <PlusGraph
-                  key={cards.length}
-                  expanded={expanded}
-                  onToggle={() => setExpanded(e => !e)}
-                  onSend={handleGraphSend}
-                />
+          <section className="comparison-section">
+            <div className="comparison-header">
+              <div>
+                <h2>Comparison Slots</h2>
+                <span>Live benchmark</span>
               </div>
-            )}
-          </div>
+              <strong>{cards.length}/3</strong>
+            </div>
+            <div className="results-row">
+              {cards.map(card => (
+                <ResultCard
+                  key={card.id}
+                  {...card}
+                  onDelete={() => setCards(prev => prev.filter(c => c.id !== card.id))}
+                />
+              ))}
+              {cards.length < 3 && (
+                <div className="plus-slot">
+                  <PlusGraph
+                    key={cards.length}
+                    expanded={expanded}
+                    onToggle={() => setExpanded(e => !e)}
+                    onSend={handleGraphSend}
+                  />
+                </div>
+              )}
+            </div>
+          </section>
         )}
       </main>
-    </>
+    </div>
   )
 }
 
