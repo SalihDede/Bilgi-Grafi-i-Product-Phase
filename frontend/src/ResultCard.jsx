@@ -30,7 +30,7 @@ function ExpandIcon() {
 }
 
 
-export default function ResultCard({ slotLabel, model, text, kgLabel, promptLabel, embeddingLabel, status, triplets, highlight, onDelete }) {
+export default function ResultCard({ slotLabel, model, text, kgLabel, promptLabel, embeddingLabel, status, triplets, highlight, errorMessage, onDelete }) {
   const [expanded, setExpanded] = useState(false)
   const { tripleCount, entityCount, relationCount } = useStats(status === 'done' ? triplets : [])
   const statusLabel = status === 'done' ? 'Ready' : status === 'loading' ? 'Running' : status === 'error' ? 'Error' : 'Queued'
@@ -102,7 +102,9 @@ export default function ResultCard({ slotLabel, model, text, kgLabel, promptLabe
 
         {status === 'error' && (
           <div className="result-card-state">
-            <p className="result-card-hint result-card-hint--error">LLM isteği başarısız.</p>
+            <p className="result-card-hint result-card-hint--error">
+              {errorMessage || 'LLM isteği başarısız.'}
+            </p>
           </div>
         )}
 

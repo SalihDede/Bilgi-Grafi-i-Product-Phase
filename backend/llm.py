@@ -8,12 +8,37 @@ import os
 import re
 
 import httpx
-from dotenv import find_dotenv, load_dotenv
+from dotenv import dotenv_values, find_dotenv, load_dotenv
 
 load_dotenv(find_dotenv())
 
-BASE_URL = os.getenv("LLM_BASE_ADDRESS", "")
-API_KEY  = os.getenv("OPENROUTER_API_KEY", "")
+BASE_DIR = os.path.dirname(__file__)
+PROJECT_DIR = os.path.dirname(BASE_DIR)
+
+
+def _is_missing(value: str | None) -> bool:
+    return not value or value.strip() in {
+        "",
+        "your_openrouter_api_key_here",
+        "your_openrouter_api_key",
+    }
+
+
+def _get_env(name: str, default: str = "") -> str:
+    """Read env values, falling back to project .env when backend/.env is a template."""
+    candidates = [
+        os.getenv(name),
+        dotenv_values(os.path.join(BASE_DIR, ".env")).get(name),
+        dotenv_values(os.path.join(PROJECT_DIR, ".env")).get(name),
+    ]
+    for value in candidates:
+        if not _is_missing(value):
+            return str(value).strip()
+    return default
+
+
+BASE_URL = _get_env("LLM_BASE_ADDRESS", "https://openrouter.ai/api/v1").rstrip("/")
+API_KEY  = _get_env("OPENROUTER_API_KEY")
 
 
 def _load_system_prompt() -> str:
@@ -60,6 +85,11 @@ async def extract_triplets(text: str, model: str) -> list[dict]:
     -------
     [{"baş": ..., "baş_tipi": ..., "ilişki": ..., "uç": ..., "uç_tipi": ...}, ...]
     """
+    if _is_missing(API_KEY):
+        raise RuntimeError(
+            "OpenRouter API key is missing. Set OPENROUTER_API_KEY in backend/.env or project .env."
+        )
+
     headers = {
         "Authorization": f"Bearer {API_KEY}",
         "Content-Type": "application/json",

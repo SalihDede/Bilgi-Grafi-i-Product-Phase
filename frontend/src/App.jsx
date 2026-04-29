@@ -163,6 +163,7 @@ function App() {
       status:         'loading',
       triplets:       [],
       highlight:      [],
+      errorMessage:   '',
     }])
 
     try {
@@ -177,15 +178,24 @@ function App() {
           embedding_model: sel.embedding || 'contriever',
         }),
       })
-      if (!res.ok) throw new Error(res.statusText)
+      if (!res.ok) {
+        let message = res.statusText
+        try {
+          const err = await res.json()
+          message = err.detail || message
+        } catch {
+          // Keep the HTTP status text when the backend does not return JSON.
+        }
+        throw new Error(message)
+      }
       const data = await res.json()
       setCards(prev => prev.map(c => c.id === cardId
-        ? { ...c, status: 'done', triplets: data.triplets, highlight: data.highlight ?? [] }
+        ? { ...c, status: 'done', triplets: data.triplets, highlight: data.highlight ?? [], errorMessage: '' }
         : c
       ))
-    } catch {
+    } catch (error) {
       setCards(prev => prev.map(c => c.id === cardId
-        ? { ...c, status: 'error' }
+        ? { ...c, status: 'error', errorMessage: error.message || 'LLM isteği başarısız.' }
         : c
       ))
     }
