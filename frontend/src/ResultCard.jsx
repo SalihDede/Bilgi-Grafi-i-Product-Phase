@@ -9,6 +9,17 @@ function useStats(triplets = []) {
   return { tripleCount, entityCount, relationCount }
 }
 
+function getTopRelations(triplets = []) {
+  const counts = new Map()
+  triplets.forEach(triplet => {
+    if (!triplet.ilişki) return
+    counts.set(triplet.ilişki, (counts.get(triplet.ilişki) || 0) + 1)
+  })
+  return [...counts.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 4)
+}
+
 function ExpandIcon() {
   return (
     <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
@@ -19,14 +30,20 @@ function ExpandIcon() {
 }
 
 
-export default function ResultCard({ model, text, kgLabel, promptLabel, embeddingLabel, status, triplets, highlight, onDelete }) {
+export default function ResultCard({ slotLabel, model, text, kgLabel, promptLabel, embeddingLabel, status, triplets, highlight, onDelete }) {
   const [expanded, setExpanded] = useState(false)
   const { tripleCount, entityCount, relationCount } = useStats(status === 'done' ? triplets : [])
+  const statusLabel = status === 'done' ? 'Ready' : status === 'loading' ? 'Running' : status === 'error' ? 'Error' : 'Queued'
+  const topRelations = getTopRelations(status === 'done' ? triplets : [])
+  const highlightedEntities = Array.isArray(highlight) ? highlight.filter(Boolean).slice(0, 6) : []
 
   return (
     <div className="result-card">
       <div className="result-card-header">
-        <span className="result-card-model">{model}</span>
+        <div>
+          <span className="slot-kicker">{slotLabel}</span>
+          <h3 className="result-card-title">{kgLabel}</h3>
+        </div>
         <button className="result-card-delete" onClick={onDelete} aria-label="Kartı sil">
           <svg width="10" height="10" viewBox="0 0 10 10" fill="none">
             <path d="M1 1L9 9M9 1L1 9" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"/>
@@ -34,16 +51,14 @@ export default function ResultCard({ model, text, kgLabel, promptLabel, embeddin
         </button>
       </div>
 
-      <p className="result-card-text">{text}</p>
-
       <div className="result-chips">
         <span className="result-chip">
           <span className="result-chip-dot" />
-          {kgLabel}
+          {promptLabel}
         </span>
         <span className="result-chip">
           <span className="result-chip-dot result-chip-dot--prompt" />
-          {promptLabel}
+          {model}
         </span>
 
         {embeddingLabel && (
@@ -72,6 +87,8 @@ export default function ResultCard({ model, text, kgLabel, promptLabel, embeddin
           </div>
         )}
       </div>
+
+      <p className="result-card-text">{text}</p>
 
       <div className="result-card-body">
         {status === 'loading' && (
@@ -103,22 +120,27 @@ export default function ResultCard({ model, text, kgLabel, promptLabel, embeddin
         )}
       </div>
 
+      <div className={`slot-status slot-status--${status}`}>
+        Status: {statusLabel}
+      </div>
+
       {expanded && createPortal(
         <div className="kg-modal-overlay" onClick={() => setExpanded(false)}>
           <div className="kg-modal" onClick={e => e.stopPropagation()}>
             <div className="kg-modal-header">
-              <span className="kg-modal-title">{model}</span>
-              <div className="kg-modal-chips">
-                <span className="result-chip">
-                  <span className="result-chip-dot" />{kgLabel}
-                </span>
-                <span className="result-chip">
-                  <span className="result-chip-dot result-chip-dot--prompt" />{promptLabel}
-                </span>
-                {embeddingLabel && (
+              <div>
+                <span className="kg-modal-kicker">Graph Explorer</span>
+                <h2 className="kg-modal-title">{slotLabel} / {kgLabel}</h2>
+              </div>
+              <div className="kg-modal-chips" aria-label="Configuration">
+                <span className="result-chip"><span className="result-chip-dot" />{promptLabel}</span>
+                <span className="result-chip"><span className="result-chip-dot result-chip-dot--prompt" />{model}</span>
+                {embeddingLabel ? (
                   <span className="result-chip">
                     <span className="result-chip-dot result-chip-dot--embedding" />{embeddingLabel}
                   </span>
+                ) : (
+                  <span className="result-chip">No embedding required</span>
                 )}
               </div>
               <button
@@ -132,7 +154,62 @@ export default function ResultCard({ model, text, kgLabel, promptLabel, embeddin
               </button>
             </div>
             <div className="kg-modal-body">
-              <KGGraph triplets={triplets ?? []} highlight={highlight ?? []} />
+              <div className="graph-explorer-stage">
+                <div className="graph-toolbar">
+                  <span>Standard View</span>
+                  <strong>{tripleCount} triples</strong>
+                </div>
+                <KGGraph triplets={triplets ?? []} highlight={highlight ?? []} />
+              </div>
+              <aside className="graph-side-panel" aria-label="Graph details">
+                <section className="graph-panel-section">
+                  <span className="graph-panel-kicker">Configuration</span>
+                  <h3>{kgLabel}</h3>
+                  <div className="graph-stat-grid">
+                    <div>
+                      <span>Entities</span>
+                      <strong>{entityCount}</strong>
+                    </div>
+                    <div>
+                      <span>Relations</span>
+                      <strong>{relationCount}</strong>
+                    </div>
+                    <div>
+                      <span>Triples</span>
+                      <strong>{tripleCount}</strong>
+                    </div>
+                  </div>
+                </section>
+
+                <section className="graph-panel-section">
+                  <span className="graph-panel-kicker">Highlighted Entities</span>
+                  {highlightedEntities.length > 0 ? (
+                    <div className="entity-chip-list">
+                      {highlightedEntities.map(entity => (
+                        <span className="entity-chip" key={entity}>{entity}</span>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="graph-panel-note">Backend did not return highlighted entities for this graph.</p>
+                  )}
+                </section>
+
+                <section className="graph-panel-section">
+                  <span className="graph-panel-kicker">Top Relations</span>
+                  {topRelations.length > 0 ? (
+                    <div className="relation-list">
+                      {topRelations.map(([relation, count]) => (
+                        <div className="relation-row" key={relation}>
+                          <span>{relation}</span>
+                          <strong>{count}</strong>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="graph-panel-note">No relation data is available.</p>
+                  )}
+                </section>
+              </aside>
             </div>
           </div>
         </div>,

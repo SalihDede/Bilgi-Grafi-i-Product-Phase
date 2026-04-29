@@ -85,6 +85,30 @@ function getOptionLabel(options, id) {
   return options.find(option => option.id === id)?.label || id
 }
 
+function getCardStats(cards) {
+  const completedCards = cards.filter(card => card.status === 'done')
+  const entitySet = new Set()
+  const relationSet = new Set()
+  let tripleCount = 0
+
+  completedCards.forEach(card => {
+    const triplets = card.triplets ?? []
+    tripleCount += triplets.length
+    triplets.forEach(triplet => {
+      if (triplet.baş) entitySet.add(triplet.baş)
+      if (triplet.uç) entitySet.add(triplet.uç)
+      if (triplet.ilişki) relationSet.add(triplet.ilişki)
+    })
+  })
+
+  return {
+    completedCount: completedCards.length,
+    tripleCount,
+    entityCount: entitySet.size,
+    relationCount: relationSet.size,
+  }
+}
+
 function App() {
   const [text, setText]           = useState('')
   const [models, setModels]       = useState([])
@@ -105,6 +129,7 @@ function App() {
   }, [])
 
   const isActive = text.length > 0
+  const summaryStats = getCardStats(cards)
 
   function handleSend() {
     if (!text.trim()) return
@@ -336,6 +361,29 @@ function App() {
 
         {submitted && (
           <section className="comparison-section">
+            <section className="performance-summary" aria-label="Performance summary">
+              <div className="summary-metric">
+                <span>Total Configs</span>
+                <strong>{cards.length}</strong>
+              </div>
+              <div className="summary-metric">
+                <span>Completed</span>
+                <strong>{summaryStats.completedCount}</strong>
+              </div>
+              <div className="summary-metric">
+                <span>Triples</span>
+                <strong>{summaryStats.tripleCount}</strong>
+              </div>
+              <div className="summary-metric">
+                <span>Entities</span>
+                <strong>{summaryStats.entityCount}</strong>
+              </div>
+              <div className="summary-metric">
+                <span>Relations</span>
+                <strong>{summaryStats.relationCount}</strong>
+              </div>
+            </section>
+
             <div className="comparison-header">
               <div>
                 <h2>Comparison Slots</h2>
@@ -357,6 +405,7 @@ function App() {
               {cards.map(card => (
                 <ResultCard
                   key={card.id}
+                  slotLabel={`Slot ${String.fromCharCode(65 + cards.findIndex(item => item.id === card.id))}`}
                   {...card}
                   onDelete={() => setCards(prev => prev.filter(c => c.id !== card.id))}
                 />

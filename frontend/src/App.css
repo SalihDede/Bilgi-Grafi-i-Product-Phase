@@ -440,6 +440,43 @@
   flex: 1;
 }
 
+.performance-summary {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 2px;
+  overflow: hidden;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.58);
+  box-shadow: var(--ambient-shadow);
+}
+
+.summary-metric {
+  min-height: 84px;
+  padding: 18px 20px;
+  background: rgba(255, 255, 255, 0.88);
+}
+
+.summary-metric span {
+  display: block;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.summary-metric strong {
+  display: block;
+  margin-top: 8px;
+  color: var(--text);
+  font: 900 30px/1 'Manrope', sans-serif;
+}
+
+.summary-metric:first-child strong,
+.summary-metric:nth-child(2) strong {
+  color: var(--secondary);
+}
+
 .comparison-header {
   display: flex;
   align-items: center;
@@ -557,13 +594,14 @@
 .result-card {
   flex: 1;
   min-width: 0;
-  padding: 18px;
+  padding: 22px;
   display: flex;
   flex-direction: column;
   gap: 14px;
   border-radius: 8px;
   background: rgba(255, 255, 255, 0.88);
   box-shadow: var(--ambient-shadow);
+  border-top: 4px solid rgba(72, 129, 119, 0.85);
 }
 
 .result-card-header {
@@ -572,10 +610,19 @@
   gap: 12px;
 }
 
-.result-card-model {
-  color: var(--text);
-  font-size: 15px;
+.slot-kicker {
+  display: block;
+  color: var(--muted);
+  font-size: 10px;
   font-weight: 900;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.result-card-title {
+  margin: 6px 0 0;
+  color: var(--text);
+  font: 900 19px/1.15 'Manrope', sans-serif;
 }
 
 .result-card-delete,
@@ -660,7 +707,7 @@
 
 .result-card-stat {
   min-width: 0;
-  padding: 8px;
+  padding: 10px;
   border-radius: 8px;
   background: rgba(239, 246, 244, 0.86);
 }
@@ -692,6 +739,27 @@
   overflow: hidden;
   border-radius: 8px;
   background: rgba(239, 246, 244, 0.74);
+}
+
+.slot-status {
+  margin-top: auto;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.slot-status--done {
+  color: var(--secondary);
+}
+
+.slot-status--loading {
+  color: var(--blue);
+}
+
+.slot-status--error {
+  color: #b72b2b;
 }
 
 .result-card-state {
@@ -776,8 +844,8 @@
 }
 
 .kg-modal {
-  width: min(92vw, 1120px);
-  height: min(88vh, 780px);
+  width: min(94vw, 1260px);
+  height: min(90vh, 820px);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -788,23 +856,35 @@
 }
 
 .kg-modal-header {
-  min-height: 62px;
+  min-height: 72px;
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 0 18px;
+  padding: 0 22px;
   background: rgba(255, 255, 255, 0.64);
 }
 
-.kg-modal-title {
-  color: var(--text);
-  font-size: 14px;
+.kg-modal-kicker,
+.graph-panel-kicker {
+  display: block;
+  color: var(--secondary);
+  font-size: 10px;
   font-weight: 900;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.kg-modal-title {
+  margin: 4px 0 0;
+  color: var(--text);
+  font: 900 24px/1.1 'Manrope', sans-serif;
 }
 
 .kg-modal-chips {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
+  margin-left: 14px;
 }
 
 .kg-modal-close {
@@ -817,6 +897,164 @@
 .kg-modal-body {
   flex: 1;
   min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 310px;
+  background: rgba(239, 246, 244, 0.72);
+}
+
+.graph-explorer-stage {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
   display: flex;
   flex-direction: column;
+  padding: 22px;
+}
+
+.graph-explorer-stage .kg-wrapper {
+  min-height: 0;
+  overflow: hidden;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.66);
+  box-shadow: var(--ambient-shadow);
+}
+
+.graph-toolbar {
+  position: absolute;
+  top: 34px;
+  left: 34px;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.82);
+  box-shadow: var(--ambient-shadow);
+  backdrop-filter: blur(10px);
+}
+
+.graph-toolbar span,
+.graph-toolbar strong {
+  min-height: 28px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 12px;
+  border-radius: 7px;
+  font-size: 11px;
+  font-weight: 900;
+}
+
+.graph-toolbar span {
+  background: var(--secondary);
+  color: #ffffff;
+}
+
+.graph-toolbar strong {
+  color: var(--secondary);
+}
+
+.graph-side-panel {
+  min-height: 0;
+  overflow: auto;
+  padding: 28px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  background: rgba(255, 255, 255, 0.86);
+}
+
+.graph-panel-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.graph-panel-section h3 {
+  margin: 0;
+  color: var(--text);
+  font: 900 28px/1.1 'Manrope', sans-serif;
+}
+
+.graph-stat-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.graph-stat-grid div {
+  min-width: 0;
+  padding: 12px 10px;
+  border-radius: 8px;
+  background: rgba(239, 246, 244, 0.9);
+}
+
+.graph-stat-grid span {
+  display: block;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 900;
+  text-transform: uppercase;
+}
+
+.graph-stat-grid strong {
+  display: block;
+  margin-top: 5px;
+  color: var(--text);
+  font: 900 20px/1 'Manrope', sans-serif;
+}
+
+.entity-chip-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.entity-chip {
+  display: inline-flex;
+  max-width: 100%;
+  padding: 7px 10px;
+  border-radius: 999px;
+  background: rgba(4, 226, 201, 0.15);
+  color: var(--secondary);
+  font-size: 11px;
+  font-weight: 900;
+}
+
+.relation-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.relation-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+}
+
+.relation-row + .relation-row {
+  border-top: 1px solid rgba(112, 121, 118, 0.14);
+}
+
+.relation-row span {
+  min-width: 0;
+  flex: 1;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.relation-row strong {
+  color: var(--secondary);
+  font: 900 16px/1 'Manrope', sans-serif;
+}
+
+.graph-panel-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.5;
 }
