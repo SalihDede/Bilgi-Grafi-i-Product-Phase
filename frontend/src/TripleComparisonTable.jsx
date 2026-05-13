@@ -16,28 +16,42 @@ function getSlotName(index) {
   return `Slot ${String.fromCharCode(65 + index)}`
 }
 
-function buildComparisonRows(cards) {
+function ensureRow(rowMap, triplet, key) {
+  if (!rowMap.has(key)) {
+    rowMap.set(key, {
+      key,
+      subject: normalizeValue(triplet.baş),
+      relation: normalizeValue(triplet.ilişki),
+      object: normalizeValue(triplet.uç),
+      subjectType: normalizeValue(triplet.baş_tipi),
+      objectType: normalizeValue(triplet.uç_tipi),
+      cards: new Set(),
+      inReference: false,
+    })
+  }
+
+  return rowMap.get(key)
+}
+
+function buildComparisonRows(cards, referenceCard) {
   const completedCards = cards.filter(card => card.status === 'done')
   const rowMap = new Map()
+
+  if (referenceCard?.status === 'done') {
+    ;(referenceCard.triplets ?? []).forEach(triplet => {
+      const key = getTripleKey(triplet)
+      if (!key || key === '||||') return
+
+      ensureRow(rowMap, triplet, key).inReference = true
+    })
+  }
 
   completedCards.forEach(card => {
     ;(card.triplets ?? []).forEach(triplet => {
       const key = getTripleKey(triplet)
       if (!key || key === '||||') return
 
-      if (!rowMap.has(key)) {
-        rowMap.set(key, {
-          key,
-          subject: normalizeValue(triplet.baş),
-          relation: normalizeValue(triplet.ilişki),
-          object: normalizeValue(triplet.uç),
-          subjectType: normalizeValue(triplet.baş_tipi),
-          objectType: normalizeValue(triplet.uç_tipi),
-          cards: new Set(),
-        })
-      }
-
-      rowMap.get(key).cards.add(card.id)
+      ensureRow(rowMap, triplet, key).cards.add(card.id)
     })
   })
 
@@ -46,6 +60,7 @@ function buildComparisonRows(cards) {
       ...row,
       matchCount: row.cards.size,
       matchType: row.cards.size > 1 ? 'same' : 'different',
+      referenceMatch: row.inReference && row.cards.size > 0,
     }))
     .sort((a, b) => {
       if (b.matchCount !== a.matchCount) return b.matchCount - a.matchCount
@@ -53,15 +68,21 @@ function buildComparisonRows(cards) {
     })
 }
 
-export default function TripleComparisonTable({ cards }) {
+export default function TripleComparisonTable({ cards, referenceCard }) {
   const [filter, setFilter] = useState('all')
   const completedCards = useMemo(() => cards.filter(card => card.status === 'done'), [cards])
-  const rows = useMemo(() => buildComparisonRows(cards), [cards])
+  const rows = useMemo(() => buildComparisonRows(cards, referenceCard), [cards, referenceCard])
   const sameCount = rows.filter(row => row.matchType === 'same').length
   const differentCount = rows.filter(row => row.matchType === 'different').length
-  const visibleRows = rows.filter(row => filter === 'all' || row.matchType === filter)
+  const referenceMatchCount = rows.filter(row => row.referenceMatch).length
+  const hasReference = referenceCard?.status === 'done'
+  const visibleRows = rows.filter(row => {
+    if (filter === 'all') return true
+    if (filter === 'reference-match') return row.referenceMatch
+    return row.matchType === filter
+  })
 
-  if (completedCards.length === 0) {
+  if (completedCards.length === 0 && !referenceCard) {
     return (
       <section className="triple-compare" aria-label="Triple comparison table">
         <div className="triple-compare-empty">
@@ -101,6 +122,15 @@ export default function TripleComparisonTable({ cards }) {
           >
             Different <strong>{differentCount}</strong>
           </button>
+          {hasReference && (
+            <button
+              type="button"
+              className={`triple-filter ${filter === 'reference-match' ? 'active' : ''}`}
+              onClick={() => setFilter('reference-match')}
+            >
+              Reference Match <strong>{referenceMatchCount}</strong>
+            </button>
+          )}
         </div>
       </div>
 
@@ -109,6 +139,7 @@ export default function TripleComparisonTable({ cards }) {
           <thead>
             <tr>
               <th>Match</th>
+              <th>Reference</th>
               <th>Baş</th>
               <th>İlişki</th>
               <th>Uç</th>
@@ -123,8 +154,20 @@ export default function TripleComparisonTable({ cards }) {
             {visibleRows.map(row => (
               <tr key={row.key}>
                 <td>
-                  <span className={`match-badge match-badge--${row.matchType}`}>
-                    {row.matchCount}/{completedCards.length}
+                  <div className="match-badge-stack">
+                    {hasReference && (
+                      <span className={`match-badge match-badge--reference ${row.inReference ? 'present' : 'missing'}`}>
+                        Ref {row.inReference ? '✓' : '-'}
+                      </span>
+                    )}
+                    <span className={`match-badge match-badge--${row.matchType}`}>
+                      {completedCards.length > 0 ? `${row.matchCount}/${completedCards.length}` : '-'}
+                    </span>
+                  </div>
+                </td>
+                <td>
+                  <span className={`reference-presence ${row.inReference ? 'present' : 'missing'}`}>
+                    {row.inReference ? 'Var' : '-'}
                   </span>
                 </td>
                 <td>{row.subject || '-'}</td>

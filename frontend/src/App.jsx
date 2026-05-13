@@ -1,8 +1,9 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import './App.css'
 import GraphCanvas from './GraphCanvas'
 import ResultCard  from './ResultCard'
 import TripleComparisonTable from './TripleComparisonTable'
+import { downloadJson, parseImportedTriples } from './utils/triplesIO'
 
 const GROUPS = [
   {
@@ -115,16 +116,77 @@ function getCardStats(cards) {
   }
 }
 
+function getTripleKey(triplet) {
+  return [
+    String(triplet?.baş || '').trim().toLocaleLowerCase('tr-TR'),
+    String(triplet?.ilişki || '').trim().toLocaleLowerCase('tr-TR'),
+    String(triplet?.uç || '').trim().toLocaleLowerCase('tr-TR'),
+  ].join('||')
+}
+
+function getReferenceMetrics(cards, referenceCard) {
+  if (referenceCard?.status !== 'done') return null
+
+  const referenceKeys = new Set(
+    (referenceCard.triplets ?? [])
+      .map(getTripleKey)
+      .filter(key => key && key !== '||||')
+  )
+  const slotKeys = cards
+    .filter(card => card.status === 'done')
+    .flatMap(card => (card.triplets ?? []).map(getTripleKey))
+    .filter(key => key && key !== '||||')
+
+  if (referenceKeys.size === 0) {
+    return {
+      precision: null,
+      recall: null,
+      matchedCount: 0,
+      slotTripleCount: slotKeys.length,
+      referenceTripleCount: 0,
+    }
+  }
+
+  const matchedKeys = new Set(slotKeys.filter(key => referenceKeys.has(key)))
+  const matchedSlotCount = slotKeys.filter(key => referenceKeys.has(key)).length
+
+  return {
+    precision: slotKeys.length > 0 ? matchedSlotCount / slotKeys.length : null,
+    recall: matchedKeys.size / referenceKeys.size,
+    matchedCount: matchedKeys.size,
+    slotTripleCount: slotKeys.length,
+    referenceTripleCount: referenceKeys.size,
+  }
+}
+
+function formatPercent(value) {
+  if (value === null || value === undefined) return '-'
+  return `${Math.round(value * 100)}%`
+}
+
+function safeFilePart(value) {
+  return String(value || 'triples')
+    .trim()
+    .replace(/\.json$/i, '')
+    .replace(/[^a-z0-9-_]+/gi, '-')
+    .replace(/^-+|-+$/g, '')
+    .toLowerCase() || 'triples'
+}
+
 function App() {
   const [text, setText]           = useState('')
   const [models, setModels]       = useState([])
   const [model, setModel]         = useState('')
   const [submitted, setSubmitted] = useState(false)
   const [cards, setCards]         = useState([])
+  const [referenceCard, setReferenceCard] = useState(null)
+  const [referenceImportError, setReferenceImportError] = useState('')
+  const [isReferenceDragActive, setIsReferenceDragActive] = useState(false)
   const [selectedKg, setSelectedKg] = useState('wikipedia')
   const [selectedPrompt, setSelectedPrompt] = useState('temel')
   const [selectedEmbedding, setSelectedEmbedding] = useState('contriever')
   const [selectedOntologyLanguage, setSelectedOntologyLanguage] = useState('en')
+  const referenceInputRef = useRef(null)
 
   useEffect(() => {
     fetch('/api/models')
@@ -137,6 +199,7 @@ function App() {
 
   const isActive = text.length > 0
   const summaryStats = getCardStats(cards)
+  const referenceMetrics = getReferenceMetrics(cards, referenceCard)
   const availableEmbeddingOptions = selectedOntologyLanguage === 'tr'
     ? EMBEDDING_OPTIONS.filter(option => option.id === 'turkish_e5_large')
     : EMBEDDING_OPTIONS
@@ -144,6 +207,127 @@ function App() {
   function handleSend() {
     if (!text.trim()) return
     setSubmitted(true)
+  }
+
+  function handleReferenceFile(file) {
+    if (!file) return
+    const reader = new FileReader()
+
+    reader.onload = () => {
+      try {
+        const parsed = parseImportedTriples(reader.result)
+        setReferenceCard({
+          id: `reference-${Date.now()}`,
+          fileName: file.name,
+          status: 'done',
+          triplets: parsed.triplets,
+          highlight: parsed.highlight,
+          skipped: parsed.skipped,
+          total: parsed.total,
+        })
+        setReferenceImportError('')
+      } catch (error) {
+        setReferenceImportError(error.message || 'Referans JSON okunamadı.')
+      }
+    }
+
+    reader.onerror = () => {
+      setReferenceImportError('Dosya okunamadı.')
+    }
+
+    reader.readAsText(file)
+  }
+
+  function handleReferenceDrop(event) {
+    event.preventDefault()
+    setIsReferenceDragActive(false)
+    handleReferenceFile(event.dataTransfer.files?.[0])
+  }
+
+  function handleClearReference() {
+    setReferenceCard(null)
+    setReferenceImportError('')
+    if (referenceInputRef.current) {
+      referenceInputRef.current.value = ''
+    }
+  }
+
+  function handleExportCard(card, slotLabel, type = 'generated') {
+    const exportedAt = new Date().toISOString()
+    const isReference = type === 'reference'
+    const fileStem = isReference
+      ? `reference-${safeFilePart(card.fileName)}`
+      : `${safeFilePart(slotLabel)}-${safeFilePart(card.kgLabel)}`
+
+    downloadJson({
+      schema_version: 1,
+      exported_at: exportedAt,
+      type,
+      metadata: isReference
+        ? {
+            file_name: card.fileName,
+            input_text: text,
+            skipped: card.skipped ?? 0,
+            total: card.total ?? card.triplets?.length ?? 0,
+          }
+        : {
+            slot: slotLabel,
+            model: card.model,
+            kg_type: card.kgType ?? null,
+            prompt_type: card.promptType ?? null,
+            embedding_model: card.embeddingModel ?? null,
+            ontology_language: card.ontologyLanguage ?? null,
+            input_text: card.text ?? text,
+          },
+      triplets: card.triplets ?? [],
+      highlight: card.highlight ?? [],
+    }, `${fileStem}-${exportedAt.slice(0, 10)}.json`)
+  }
+
+  function getGeneratedSlotExport(card, slotLabel) {
+    return {
+      slot: slotLabel,
+      metadata: {
+        model: card.model,
+        kg_type: card.kgType ?? null,
+        prompt_type: card.promptType ?? null,
+        embedding_model: card.embeddingModel ?? null,
+        ontology_language: card.ontologyLanguage ?? null,
+      },
+      triplets: card.triplets ?? [],
+      highlight: card.highlight ?? [],
+    }
+  }
+
+  function getReferenceExport(card) {
+    if (!card) return null
+
+    return {
+      metadata: {
+        file_name: card.fileName,
+        skipped: card.skipped ?? 0,
+        total: card.total ?? card.triplets?.length ?? 0,
+      },
+      triplets: card.triplets ?? [],
+      highlight: card.highlight ?? [],
+    }
+  }
+
+  function handleExportAll() {
+    const exportedAt = new Date().toISOString()
+
+    downloadJson({
+      schema_version: 1,
+      exported_at: exportedAt,
+      input_text: text,
+      reference: getReferenceExport(referenceCard),
+      slots: cards
+        .filter(card => card.status === 'done')
+        .map(card => getGeneratedSlotExport(
+          card,
+          `Slot ${String.fromCharCode(65 + cards.findIndex(item => item.id === card.id))}`
+        )),
+    }, `comparison-bundle-${exportedAt.slice(0, 10)}.json`)
   }
 
   function handleOntologyLanguageChange(language) {
@@ -184,9 +368,13 @@ function App() {
       id:             cardId,
       model,
       text,
+      kgType:         sel.kg,
       kgLabel:        sel.kgLabel,
+      promptType:     sel.prompt,
       promptLabel:    sel.promptLabel,
+      embeddingModel: sel.embedding || null,
       embeddingLabel: sel.embeddingLabel || null,
+      ontologyLanguage: sel.ontologyLanguage || null,
       ontologyLabel:  sel.ontologyLabel || null,
       status:         'loading',
       triplets:       [],
@@ -246,6 +434,70 @@ function App() {
             <h2>Experiment Setup</h2>
             <p>v2.4.1-alpha</p>
           </div>
+        </section>
+
+        <section className="reference-import" aria-labelledby="reference-import-title">
+          <div className="reference-import-header">
+            <div>
+              <span className="reference-import-kicker">Reference Triples</span>
+              <h2 id="reference-import-title">Ground Truth</h2>
+            </div>
+            {referenceCard && (
+              <button
+                className="reference-clear-button"
+                type="button"
+                onClick={handleClearReference}
+                aria-label="Referansı temizle"
+              >
+                ×
+              </button>
+            )}
+          </div>
+
+          <input
+            ref={referenceInputRef}
+            className="reference-file-input"
+            type="file"
+            accept=".json,application/json"
+            onClick={event => {
+              event.currentTarget.value = ''
+            }}
+            onChange={event => handleReferenceFile(event.target.files?.[0])}
+          />
+
+          {referenceCard ? (
+            <div className="reference-loaded">
+              <span className="reference-file-name">{referenceCard.fileName}</span>
+              <strong>{referenceCard.triplets.length} triple</strong>
+              {referenceCard.skipped > 0 && (
+                <small>{referenceCard.skipped} satır atlandı</small>
+              )}
+            </div>
+          ) : (
+            <div
+              className={`reference-dropzone ${isReferenceDragActive ? 'drag-active' : ''}`}
+              onDragEnter={event => {
+                event.preventDefault()
+                setIsReferenceDragActive(true)
+              }}
+              onDragOver={event => event.preventDefault()}
+              onDragLeave={() => setIsReferenceDragActive(false)}
+              onDrop={handleReferenceDrop}
+            >
+              <button
+                className="reference-import-button"
+                type="button"
+                onClick={() => referenceInputRef.current?.click()}
+              >
+                Import JSON
+              </button>
+              <span>Drop JSON file here</span>
+            </div>
+          )}
+
+          {referenceImportError && (
+            <p className="reference-import-error">{referenceImportError}</p>
+          )}
         </section>
 
         <div className="studio-controls">
@@ -422,7 +674,7 @@ function App() {
 
         {submitted && (
           <section className="comparison-section">
-            <section className="performance-summary" aria-label="Performance summary">
+            <section className={`performance-summary ${referenceMetrics ? 'performance-summary--with-reference' : ''}`} aria-label="Performance summary">
               <div className="summary-metric">
                 <span>Total Configs</span>
                 <strong>{cards.length}</strong>
@@ -443,6 +695,18 @@ function App() {
                 <span>Relations</span>
                 <strong>{summaryStats.relationCount}</strong>
               </div>
+              {referenceMetrics && (
+                <>
+                  <div className="summary-metric summary-metric--reference">
+                    <span>Precision</span>
+                    <strong>{formatPercent(referenceMetrics.precision)}</strong>
+                  </div>
+                  <div className="summary-metric summary-metric--reference">
+                    <span>Recall</span>
+                    <strong>{formatPercent(referenceMetrics.recall)}</strong>
+                  </div>
+                </>
+              )}
             </section>
 
             <div className="comparison-header">
@@ -452,6 +716,14 @@ function App() {
               </div>
               <div className="comparison-actions">
                 <strong>{cards.length}/3</strong>
+                <button
+                  className="secondary-action-button"
+                  type="button"
+                  disabled={cards.filter(card => card.status === 'done').length === 0 && !referenceCard}
+                  onClick={handleExportAll}
+                >
+                  Export All
+                </button>
                 <button
                   className="add-slot-button"
                   type="button"
@@ -463,12 +735,27 @@ function App() {
               </div>
             </div>
             <div className="results-row">
+              {referenceCard && (
+                <ResultCard
+                  variant="reference"
+                  slotLabel="Reference"
+                  text={text}
+                  {...referenceCard}
+                  onDelete={handleClearReference}
+                  onExport={() => handleExportCard(referenceCard, 'Reference', 'reference')}
+                />
+              )}
               {cards.map(card => (
                 <ResultCard
                   key={card.id}
                   slotLabel={`Slot ${String.fromCharCode(65 + cards.findIndex(item => item.id === card.id))}`}
                   {...card}
                   onDelete={() => setCards(prev => prev.filter(c => c.id !== card.id))}
+                  onExport={() => handleExportCard(
+                    card,
+                    `Slot ${String.fromCharCode(65 + cards.findIndex(item => item.id === card.id))}`,
+                    'generated'
+                  )}
                 />
               ))}
               {cards.length < 3 && (
@@ -481,7 +768,7 @@ function App() {
               )}
             </div>
 
-            <TripleComparisonTable cards={cards} />
+            <TripleComparisonTable cards={cards} referenceCard={referenceCard} />
           </section>
         )}
       </main>
