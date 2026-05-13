@@ -30,7 +30,7 @@ function ExpandIcon() {
 }
 
 
-export default function ResultCard({ slotLabel, model, text, kgLabel, promptLabel, embeddingLabel, status, triplets, highlight, errorMessage, onDelete }) {
+export default function ResultCard({ slotLabel, model, text, kgLabel, promptLabel, embeddingLabel, ontologyLabel, status, triplets, highlight, errorMessage, onDelete }) {
   const [expanded, setExpanded] = useState(false)
   const { tripleCount, entityCount, relationCount } = useStats(status === 'done' ? triplets : [])
   const statusLabel = status === 'done' ? 'Ready' : status === 'loading' ? 'Running' : status === 'error' ? 'Error' : 'Queued'
@@ -65,6 +65,13 @@ export default function ResultCard({ slotLabel, model, text, kgLabel, promptLabe
           <span className="result-chip">
             <span className="result-chip-dot result-chip-dot--embedding" />
             {embeddingLabel}
+          </span>
+        )}
+
+        {ontologyLabel && (
+          <span className="result-chip">
+            <span className="result-chip-dot result-chip-dot--embedding" />
+            {ontologyLabel}
           </span>
         )}
 
@@ -143,6 +150,11 @@ export default function ResultCard({ slotLabel, model, text, kgLabel, promptLabe
                   </span>
                 ) : (
                   <span className="result-chip">No embedding required</span>
+                )}
+                {ontologyLabel && (
+                  <span className="result-chip">
+                    <span className="result-chip-dot result-chip-dot--embedding" />{ontologyLabel}
+                  </span>
                 )}
               </div>
               <button

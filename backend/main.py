@@ -25,6 +25,17 @@ BASE_DIR       = os.path.dirname(__file__)
 MODELS_FILE    = os.path.join(BASE_DIR, "allowedOpenroutherLLMModels.json")
 WIKONTIC_URL   = os.getenv("WIKONTIC_URL", "http://localhost:8001")
 
+WIKONTIC_ONTOLOGY_PROFILES = {
+    "en": {
+        "ontology_profile": "ontology__en",
+        "db_profile": "wikidata_ontology",
+    },
+    "tr": {
+        "ontology_profile": "ontology__tr",
+        "db_profile": "turkish_ontology",
+    },
+}
+
 
 # ── Models ────────────────────────────────────────────────────────────────────
 
@@ -42,14 +53,28 @@ class ExtractRequest(BaseModel):
     prompt_type:     str = "temel"      # temel | dspy | textgrad
     kg_type:         str = "wikipedia"  # wikipedia | wicontic | kggen
     embedding_model: str = "contriever" # contriever | bge_m3 | turkish_e5_large | mft_random
+    ontology_language: str = "en"       # en | tr
 
 
-async def _extract_wikontic(text: str, llm_model: str, embedding_model: str) -> list[dict]:
+async def _extract_wikontic(
+    text: str,
+    llm_model: str,
+    embedding_model: str,
+    ontology_language: str,
+) -> list[dict]:
     """Calls the Wikontic service and normalises response to the app's Turkish field names."""
+    ontology_config = WIKONTIC_ONTOLOGY_PROFILES.get(ontology_language)
+    if ontology_config is None:
+        raise HTTPException(status_code=400, detail="Unsupported Wikontic ontology language.")
+
+    if ontology_language == "tr" and embedding_model != "turkish_e5_large":
+        embedding_model = "turkish_e5_large"
+
     payload = {
         "text":            text,
         "embedding_model": embedding_model,
         "llm_model":       llm_model,
+        **ontology_config,
     }
     async with httpx.AsyncClient(timeout=120) as client:
         resp = await client.post(f"{WIKONTIC_URL}/extract", json=payload)
@@ -74,9 +99,16 @@ async def _extract_wikontic(text: str, llm_model: str, embedding_model: str) -> 
 async def extract(body: ExtractRequest):
     try:
         if body.kg_type == "wicontic":
-            triplets = await _extract_wikontic(body.text, body.model, body.embedding_model)
+            triplets = await _extract_wikontic(
+                body.text,
+                body.model,
+                body.embedding_model,
+                body.ontology_language,
+            )
         else:
             triplets = await extract_triplets(body.text, body.model)
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=502, detail=str(e))
 

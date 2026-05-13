@@ -82,6 +82,11 @@ const EMBEDDING_OPTIONS = [
   { id: 'mft_random', label: 'MFT Random' },
 ]
 
+const ONTOLOGY_LANGUAGE_OPTIONS = [
+  { id: 'en', label: 'English Ontology' },
+  { id: 'tr', label: 'Turkish Ontology' },
+]
+
 function getOptionLabel(options, id) {
   return options.find(option => option.id === id)?.label || id
 }
@@ -119,6 +124,7 @@ function App() {
   const [selectedKg, setSelectedKg] = useState('wikipedia')
   const [selectedPrompt, setSelectedPrompt] = useState('temel')
   const [selectedEmbedding, setSelectedEmbedding] = useState('contriever')
+  const [selectedOntologyLanguage, setSelectedOntologyLanguage] = useState('en')
 
   useEffect(() => {
     fetch('/api/models')
@@ -131,21 +137,41 @@ function App() {
 
   const isActive = text.length > 0
   const summaryStats = getCardStats(cards)
+  const availableEmbeddingOptions = selectedOntologyLanguage === 'tr'
+    ? EMBEDDING_OPTIONS.filter(option => option.id === 'turkish_e5_large')
+    : EMBEDDING_OPTIONS
 
   function handleSend() {
     if (!text.trim()) return
     setSubmitted(true)
   }
 
+  function handleOntologyLanguageChange(language) {
+    setSelectedOntologyLanguage(language)
+    if (language === 'tr') {
+      setSelectedEmbedding('turkish_e5_large')
+    } else if (selectedEmbedding === 'turkish_e5_large') {
+      setSelectedEmbedding('contriever')
+    }
+  }
+
   function handleAddSlot() {
+    const embedding = selectedKg === 'wicontic'
+      ? selectedOntologyLanguage === 'tr' ? 'turkish_e5_large' : selectedEmbedding
+      : null
+
     handleGraphSend({
       kg: selectedKg,
       kgLabel: getOptionLabel(KG_OPTIONS, selectedKg),
       prompt: selectedPrompt,
       promptLabel: getOptionLabel(PROMPT_OPTIONS, selectedPrompt),
-      embedding: selectedKg === 'wicontic' ? selectedEmbedding : null,
+      embedding,
       embeddingLabel: selectedKg === 'wicontic'
-        ? getOptionLabel(EMBEDDING_OPTIONS, selectedEmbedding)
+        ? getOptionLabel(EMBEDDING_OPTIONS, embedding)
+        : null,
+      ontologyLanguage: selectedKg === 'wicontic' ? selectedOntologyLanguage : null,
+      ontologyLabel: selectedKg === 'wicontic'
+        ? getOptionLabel(ONTOLOGY_LANGUAGE_OPTIONS, selectedOntologyLanguage)
         : null,
     })
   }
@@ -161,6 +187,7 @@ function App() {
       kgLabel:        sel.kgLabel,
       promptLabel:    sel.promptLabel,
       embeddingLabel: sel.embeddingLabel || null,
+      ontologyLabel:  sel.ontologyLabel || null,
       status:         'loading',
       triplets:       [],
       highlight:      [],
@@ -177,6 +204,7 @@ function App() {
           prompt_type:     sel.prompt,
           kg_type:         sel.kg,
           embedding_model: sel.embedding || 'contriever',
+          ontology_language: sel.ontologyLanguage || 'en',
         }),
       })
       if (!res.ok) {
@@ -260,21 +288,43 @@ function App() {
           </section>
 
           {selectedKg === 'wicontic' && (
-            <section className="control-group" aria-labelledby="embedding-title">
-              <div className="control-title" id="embedding-title">
-                <span className="nav-icon" aria-hidden="true">M</span>
-                Embedding Model
-              </div>
-              <select
-                className="model-select"
-                value={selectedEmbedding}
-                onChange={e => setSelectedEmbedding(e.target.value)}
-              >
-                {EMBEDDING_OPTIONS.map(option => (
-                  <option key={option.id} value={option.id}>{option.label}</option>
-                ))}
-              </select>
-            </section>
+            <>
+              <section className="control-group" aria-labelledby="ontology-language-title">
+                <div className="control-title" id="ontology-language-title">
+                  <span className="nav-icon" aria-hidden="true">O</span>
+                  Ontology
+                </div>
+                <div className="segmented-options">
+                  {ONTOLOGY_LANGUAGE_OPTIONS.map(option => (
+                    <button
+                      key={option.id}
+                      className={`segmented-option ${selectedOntologyLanguage === option.id ? 'active' : ''}`}
+                      type="button"
+                      onClick={() => handleOntologyLanguageChange(option.id)}
+                    >
+                      {option.label}
+                    </button>
+                  ))}
+                </div>
+              </section>
+
+              <section className="control-group" aria-labelledby="embedding-title">
+                <div className="control-title" id="embedding-title">
+                  <span className="nav-icon" aria-hidden="true">M</span>
+                  Embedding Model
+                </div>
+                <select
+                  className="model-select"
+                  value={selectedOntologyLanguage === 'tr' ? 'turkish_e5_large' : selectedEmbedding}
+                  onChange={e => setSelectedEmbedding(e.target.value)}
+                  disabled={selectedOntologyLanguage === 'tr'}
+                >
+                  {availableEmbeddingOptions.map(option => (
+                    <option key={option.id} value={option.id}>{option.label}</option>
+                  ))}
+                </select>
+              </section>
+            </>
           )}
         </div>
 
@@ -290,7 +340,7 @@ function App() {
           <div className={`studio-nav-item ${selectedKg === 'wicontic' ? '' : 'muted'}`}>
             <span className="nav-icon" aria-hidden="true">M</span>
             {selectedKg === 'wicontic'
-              ? getOptionLabel(EMBEDDING_OPTIONS, selectedEmbedding)
+              ? `${getOptionLabel(ONTOLOGY_LANGUAGE_OPTIONS, selectedOntologyLanguage)} / ${getOptionLabel(EMBEDDING_OPTIONS, selectedOntologyLanguage === 'tr' ? 'turkish_e5_large' : selectedEmbedding)}`
               : 'Embedding not required'}
           </div>
         </nav>
