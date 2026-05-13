@@ -9,12 +9,18 @@ NOT: dspy.settings global state'i mutate eder, bu yüzden LOCKS["dspy"] altında
 
 import asyncio
 import os
+from concurrent.futures import ThreadPoolExecutor
 
 import dspy
 
 from .base_prompt import TRAIN_EXAMPLE_INPUT, TRAIN_EXAMPLE_OUTPUT
 from .normalizer import normalize_new_schema
 from .runtime import CACHE_DIR, LOCKS, get_openrouter_api_key, get_openrouter_base_url, resolve_model
+
+# DSPy 3.x: dspy.settings.configure() yalnızca initial thread'den çağrılabilir.
+# Tüm DSPy çağrılarını tek bir worker thread üzerinden geçiriyoruz.
+_DSPY_EXECUTOR = ThreadPoolExecutor(max_workers=1, thread_name_prefix="dspy-worker")
+_lm_configured = False
 
 COMPILED_PATH = os.path.join(CACHE_DIR, "dspy_compiled.json")
 
@@ -65,6 +71,9 @@ def _simple_metric(example, prediction, trace=None) -> bool:
 
 
 def _configure_lm(model: str) -> None:
+    global _lm_configured
+    if _lm_configured:
+        return
     lm = dspy.LM(
         api_base=get_openrouter_base_url(),
         api_key=get_openrouter_api_key(),
@@ -73,6 +82,7 @@ def _configure_lm(model: str) -> None:
         temperature=0.1,
     )
     dspy.settings.configure(lm=lm)
+    _lm_configured = True
 
 
 def _load_or_compile(model: str) -> dspy.Module:
@@ -99,4 +109,5 @@ def _run(text: str, model: str) -> list[dict]:
 async def extract_with_dspy(text: str, model: str) -> list[dict]:
     resolved_model = resolve_model(model, "dspy")
     async with LOCKS["dspy"]:
-        return await asyncio.to_thread(_run, text, resolved_model)
+        loop = asyncio.get_running_loop()
+        return await loop.run_in_executor(_DSPY_EXECUTOR, _run, text, resolved_model)

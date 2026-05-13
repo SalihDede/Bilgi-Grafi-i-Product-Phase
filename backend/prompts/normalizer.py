@@ -8,26 +8,34 @@ Uygulama Türkçe anahtarları kullanıyor:
   [{baş, baş_tipi, ilişki, uç, uç_tipi, qualifiers, kaynak_cumle}, ...]
 """
 
+import ast
 import json
 import re
 from typing import Any
+
+
+def _try_parse(text: str) -> Any:
+    """JSON, sonra Python literal — DSPy bazen single-quote dict repr döndürüyor."""
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError:
+        pass
+    try:
+        return ast.literal_eval(text)
+    except (ValueError, SyntaxError):
+        return None
 
 
 def _extract_triplet_list(raw: Any) -> list[dict]:
     """Çeşitli wrapper formatlarını tek bir listeye indirir."""
     if isinstance(raw, str):
         cleaned = re.sub(r"```json\n?|\n?```", "", raw).strip()
-        try:
-            raw = json.loads(cleaned)
-        except json.JSONDecodeError:
-            match = re.search(r"\[.*\]", cleaned, re.DOTALL)
+        parsed = _try_parse(cleaned)
+        if parsed is None:
+            match = re.search(r"[\[{].*[\]}]", cleaned, re.DOTALL)
             if match:
-                try:
-                    raw = json.loads(match.group())
-                except json.JSONDecodeError:
-                    return []
-            else:
-                return []
+                parsed = _try_parse(match.group())
+        raw = parsed
 
     if isinstance(raw, list):
         return [t for t in raw if isinstance(t, dict)]
