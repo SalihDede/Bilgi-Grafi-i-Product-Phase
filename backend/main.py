@@ -25,17 +25,6 @@ BASE_DIR       = os.path.dirname(__file__)
 MODELS_FILE    = os.path.join(BASE_DIR, "allowedOpenroutherLLMModels.json")
 WIKONTIC_URL   = os.getenv("WIKONTIC_URL", "http://localhost:8001")
 
-WIKONTIC_ONTOLOGY_PROFILES = {
-    "en": {
-        "ontology_profile": "ontology__en",
-        "db_profile": "wikidata_ontology",
-    },
-    "tr": {
-        "ontology_profile": "ontology__tr",
-        "db_profile": "turkish_ontology",
-    },
-}
-
 
 # ── Models ────────────────────────────────────────────────────────────────────
 
@@ -63,18 +52,14 @@ async def _extract_wikontic(
     ontology_language: str,
 ) -> list[dict]:
     """Calls the Wikontic service and normalises response to the app's Turkish field names."""
-    ontology_config = WIKONTIC_ONTOLOGY_PROFILES.get(ontology_language)
-    if ontology_config is None:
-        raise HTTPException(status_code=400, detail="Unsupported Wikontic ontology language.")
-
     if ontology_language == "tr" and embedding_model != "turkish_e5_large":
         embedding_model = "turkish_e5_large"
 
     payload = {
-        "text":            text,
-        "embedding_model": embedding_model,
-        "llm_model":       llm_model,
-        **ontology_config,
+        "text":              text,
+        "embedding_model":   embedding_model,
+        "llm_model":         llm_model,
+        "ontology_language": ontology_language,
     }
     async with httpx.AsyncClient(timeout=120) as client:
         resp = await client.post(f"{WIKONTIC_URL}/extract", json=payload)
