@@ -2,7 +2,7 @@
 echo Starting SDP Product...
 
 :: Backend
-start "Backend - FastAPI" cmd /k "cd /d %~dp0backend && .venv\Scripts\activate && uvicorn main:app --reload --port 8000"
+start "Backend - FastAPI" cmd /k "cd /d %~dp0backend && .venv\Scripts\activate && (python -m prompts.prebuild || echo [start.bat] Prebuild atlandi) && uvicorn main:app --reload --port 8000"
 
 :: Frontend
 start "Frontend - Vite" cmd /k "cd /d %~dp0frontend && npm run dev"

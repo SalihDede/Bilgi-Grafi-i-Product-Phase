@@ -6,6 +6,8 @@ const FIELD_ALIASES = {
   ilişki: ['ilişki', 'iliski', 'relation', 'predicate'],
   uç: ['uç', 'uc', 'object', 'tail', 'target'],
   uç_tipi: ['uç_tipi', 'uc_tipi', 'object_type', 'tail_type', 'target_type'],
+  qualifiers: ['qualifiers'],
+  kaynak_cumle: ['kaynak_cumle', 'kaynak_cümle', 'source_sentence'],
 }
 
 function parseJson(rawJson) {
@@ -51,6 +53,16 @@ function normalizeText(value) {
   return String(value).trim()
 }
 
+function normalizeQualifiers(value) {
+  if (!Array.isArray(value)) return []
+  return value
+    .filter(item => item && typeof item === 'object' && !Array.isArray(item))
+    .map(item => ({
+      relation: normalizeText(item.relation ?? item.ilişki ?? ''),
+      object: normalizeText(item.object ?? item.uç ?? ''),
+    }))
+}
+
 function normalizeTriplet(row) {
   if (!row || typeof row !== 'object' || Array.isArray(row)) return null
 
@@ -60,6 +72,8 @@ function normalizeTriplet(row) {
     ilişki: normalizeText(readAliasedValue(row, FIELD_ALIASES.ilişki)),
     uç: normalizeText(readAliasedValue(row, FIELD_ALIASES.uç)),
     uç_tipi: normalizeText(readAliasedValue(row, FIELD_ALIASES.uç_tipi)),
+    qualifiers: normalizeQualifiers(readAliasedValue(row, FIELD_ALIASES.qualifiers)),
+    kaynak_cumle: normalizeText(readAliasedValue(row, FIELD_ALIASES.kaynak_cumle)),
   }
 
   if (!triplet.baş || !triplet.uç) return null

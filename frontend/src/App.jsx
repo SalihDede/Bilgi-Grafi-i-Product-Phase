@@ -72,6 +72,7 @@ const KG_OPTIONS = [
 
 const PROMPT_OPTIONS = [
   { id: 'temel', label: 'Temel Prompt' },
+  { id: 'ape', label: 'APE' },
   { id: 'dspy', label: 'DSPy' },
   { id: 'textgrad', label: 'TextGrad' },
 ]
@@ -750,6 +751,7 @@ function App() {
                   key={card.id}
                   slotLabel={`Slot ${String.fromCharCode(65 + cards.findIndex(item => item.id === card.id))}`}
                   {...card}
+                  promptType={card.promptType}
                   onDelete={() => setCards(prev => prev.filter(c => c.id !== card.id))}
                   onExport={() => handleExportCard(
                     card,

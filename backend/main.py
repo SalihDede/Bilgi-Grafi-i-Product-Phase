@@ -11,6 +11,7 @@ load_dotenv()
 
 from visualization import build_graph_html
 from llm import extract_triplets
+from prompts import extract_with_ape, extract_with_dspy, extract_with_textgrad
 
 app = FastAPI()
 
@@ -39,7 +40,7 @@ def get_models():
 class ExtractRequest(BaseModel):
     text:            str
     model:           str
-    prompt_type:     str = "temel"      # temel | dspy | textgrad
+    prompt_type:     str = "temel"      # temel | ape | dspy | textgrad
     kg_type:         str = "wikipedia"  # wikipedia | wicontic | kggen
     embedding_model: str = "contriever" # contriever | bge_m3 | turkish_e5_large | mft_random
     ontology_language: str = "en"       # en | tr
@@ -90,8 +91,19 @@ async def extract(body: ExtractRequest):
                 body.embedding_model,
                 body.ontology_language,
             )
+        elif body.kg_type == "wikipedia":
+            if body.prompt_type == "ape":
+                triplets = await extract_with_ape(body.text, body.model)
+            elif body.prompt_type == "dspy":
+                triplets = await extract_with_dspy(body.text, body.model)
+            elif body.prompt_type == "textgrad":
+                triplets = await extract_with_textgrad(body.text, body.model)
+            else:
+                triplets = await extract_triplets(body.text, body.model)
+        elif body.kg_type == "kggen":
+            raise HTTPException(status_code=501, detail="kggen henüz desteklenmiyor")
         else:
-            triplets = await extract_triplets(body.text, body.model)
+            raise HTTPException(status_code=400, detail=f"Bilinmeyen kg_type: {body.kg_type}")
     except HTTPException:
         raise
     except Exception as e:
@@ -105,11 +117,13 @@ async def extract(body: ExtractRequest):
 # ── Visualization ─────────────────────────────────────────────────────────────
 
 class Triple(BaseModel):
-    baş:      str
-    baş_tipi: str = ""
-    ilişki:   str
-    uç:       str
-    uç_tipi:  str = ""
+    baş:          str
+    baş_tipi:     str = ""
+    ilişki:       str
+    uç:           str
+    uç_tipi:      str = ""
+    qualifiers:   list[dict] = []
+    kaynak_cumle: str = ""
 
 
 class VisualizeRequest(BaseModel):

@@ -6,6 +6,7 @@ echo "Starting SDP Product..."
 # Backend
 cd "$ROOT/backend"
 source .venv/Scripts/activate 2>/dev/null || source .venv/bin/activate
+python -m prompts.prebuild || echo "[start.sh] Prebuild atlandı (devam ediliyor)"
 uvicorn main:app --reload --port 8000 &
 BACKEND_PID=$!
 

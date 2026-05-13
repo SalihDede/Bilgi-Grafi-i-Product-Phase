@@ -39,6 +39,8 @@ function DownloadIcon() {
 }
 
 
+const OPTIMIZED_PROMPT_TYPES = new Set(['ape', 'dspy', 'textgrad'])
+
 export default function ResultCard({
   variant = 'generated',
   slotLabel,
@@ -46,6 +48,7 @@ export default function ResultCard({
   text,
   kgLabel,
   promptLabel,
+  promptType,
   embeddingLabel,
   ontologyLabel,
   status,
@@ -151,6 +154,11 @@ export default function ResultCard({
               <span /><span /><span />
             </div>
             <p className="result-card-hint">Tripletler çıkarılıyor…</p>
+            {OPTIMIZED_PROMPT_TYPES.has(promptType) && (
+              <p className="result-card-hint result-card-hint--note">
+                İlk çalıştırma 30–60 sn sürebilir; sonraki çağrılar hızlıdır.
+              </p>
+            )}
           </div>
         )}
 
