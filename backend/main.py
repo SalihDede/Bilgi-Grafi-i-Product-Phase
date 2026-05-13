@@ -12,6 +12,12 @@ load_dotenv()
 from visualization import build_graph_html
 from llm import extract_triplets
 from prompts import extract_with_ape, extract_with_dspy, extract_with_textgrad
+from kggen_pipeline import (
+    extract_with_kggen_ape,
+    extract_with_kggen_dspy,
+    extract_with_kggen_temel,
+    extract_with_kggen_textgrad,
+)
 
 app = FastAPI()
 
@@ -101,7 +107,14 @@ async def extract(body: ExtractRequest):
             else:
                 triplets = await extract_triplets(body.text, body.model)
         elif body.kg_type == "kggen":
-            raise HTTPException(status_code=501, detail="kggen henüz desteklenmiyor")
+            if body.prompt_type == "ape":
+                triplets = await extract_with_kggen_ape(body.text, body.model)
+            elif body.prompt_type == "dspy":
+                triplets = await extract_with_kggen_dspy(body.text, body.model)
+            elif body.prompt_type == "textgrad":
+                triplets = await extract_with_kggen_textgrad(body.text, body.model)
+            else:
+                triplets = await extract_with_kggen_temel(body.text, body.model)
         else:
             raise HTTPException(status_code=400, detail=f"Bilinmeyen kg_type: {body.kg_type}")
     except HTTPException:
