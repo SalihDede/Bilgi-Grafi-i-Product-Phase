@@ -5,10 +5,19 @@ echo "Starting SDP Product..."
 
 # Backend
 cd "$ROOT/backend"
-source .venv/Scripts/activate 2>/dev/null || source .venv/bin/activate
-python -m prompts.prebuild || echo "[start.sh] Prebuild atlandı (devam ediliyor)"
-python -m kggen_pipeline.prebuild || echo "[start.sh] KG-Gen prebuild atlandı (devam ediliyor)"
-uvicorn main:app --reload --port 8000 &
+if [ -x ".venv/bin/python" ]; then
+  PYTHON=".venv/bin/python"
+elif [ -x ".venv/Scripts/python.exe" ]; then
+  PYTHON=".venv/Scripts/python.exe"
+else
+  echo "[start.sh] Backend sanal ortamı bulunamadı: backend/.venv"
+  echo "[start.sh] Önce: cd backend && python3 -m venv .venv && .venv/bin/pip install -r req.txt"
+  exit 1
+fi
+
+"$PYTHON" -m prompts.prebuild || echo "[start.sh] Prebuild atlandı (devam ediliyor)"
+"$PYTHON" -m kggen_pipeline.prebuild || echo "[start.sh] KG-Gen prebuild atlandı (devam ediliyor)"
+"$PYTHON" -m uvicorn main:app --reload --port 8000 &
 BACKEND_PID=$!
 
 # Frontend
