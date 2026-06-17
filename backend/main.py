@@ -57,6 +57,7 @@ async def _extract_wikontic(
     llm_model: str,
     embedding_model: str,
     ontology_language: str,
+    prompt_type: str = "temel",
 ) -> list[dict]:
     """Calls the Wikontic service and normalises response to the app's Turkish field names."""
     payload = {
@@ -64,6 +65,7 @@ async def _extract_wikontic(
         "embedding_model":   embedding_model,
         "llm_model":         llm_model,
         "ontology_language": ontology_language,
+        "prompt_type":       prompt_type,
     }
     async with httpx.AsyncClient(timeout=120) as client:
         resp = await client.post(f"{WIKONTIC_URL}/extract", json=payload)
@@ -93,6 +95,7 @@ async def extract(body: ExtractRequest):
                 body.model,
                 body.embedding_model,
                 body.ontology_language,
+                body.prompt_type,
             )
         elif body.kg_type == "wikipedia":
             if body.prompt_type == "ape":
