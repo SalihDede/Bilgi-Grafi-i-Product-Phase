@@ -9,7 +9,7 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-from visualization import build_graph_html
+from visualization import build_graph_html, build_source_graph_html
 from llm import extract_triplets
 from prompts import extract_with_ape, extract_with_dspy, extract_with_textgrad
 from kggen_pipeline import (
@@ -144,8 +144,36 @@ class VisualizeRequest(BaseModel):
     highlight: list[str] = []
 
 
+class SourceGraphSource(BaseModel):
+    id: str
+    slot_label: str = ""
+    source_letter: str = ""
+    graph_label: str = ""
+    kg_label: str = ""
+    prompt_label: str = ""
+    embedding_label: str = ""
+    ontology_label: str = ""
+    model: str = ""
+    triplets: list[Triple] = []
+
+
+class SourceGraphRequest(BaseModel):
+    sources: list[SourceGraphSource]
+
+
 @app.post("/api/visualize", response_class=HTMLResponse)
 def visualize(body: VisualizeRequest):
     triplets = [t.model_dump() for t in body.triplets]
     html = build_graph_html(triplets, highlight_entities=body.highlight)
+    return HTMLResponse(content=html)
+
+
+@app.post("/api/visualize/source", response_class=HTMLResponse)
+def visualize_source_graph(body: SourceGraphRequest):
+    sources = []
+    for source in body.sources:
+        data = source.model_dump()
+        data["triplets"] = [triplet.model_dump() for triplet in source.triplets]
+        sources.append(data)
+    html = build_source_graph_html(sources)
     return HTMLResponse(content=html)
