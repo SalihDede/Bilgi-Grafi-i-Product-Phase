@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import './KGGraph.css'
 
 /**
@@ -11,17 +11,24 @@ import './KGGraph.css'
  * triplets  : [[subject, relation, object], ...]
  * highlight : vurgulanacak düğüm adları []
  */
-export default function KGGraph({ triplets = [], highlight = [] }) {
-  const [html, setHtml]       = useState('')
-  const [status, setStatus]   = useState('idle') // idle | loading | ready | error | empty
+const DEFAULT_LABELS = {
+  generating: 'Graf oluşturuluyor...',
+  loadError: 'Graf yüklenemedi.',
+  waiting: 'Triplet bekleniyor...',
+  title: 'Bilgi Grafı',
+}
+
+export default function KGGraph({ triplets = [], highlight = [], labels = DEFAULT_LABELS }) {
+  const requestKey = useMemo(
+    () => JSON.stringify({ triplets, highlight }),
+    [triplets, highlight]
+  )
+  const [result, setResult] = useState({ key: '', html: '', error: false })
 
   useEffect(() => {
-    if (!triplets.length) {
-      setStatus('empty')
-      return
-    }
+    if (!triplets.length) return
 
-    setStatus('loading')
+    let cancelled = false
 
     fetch('/api/visualize', {
       method: 'POST',
@@ -32,38 +39,48 @@ export default function KGGraph({ triplets = [], highlight = [] }) {
         if (!r.ok) throw new Error(r.statusText)
         return r.text()
       })
-      .then(h => { setHtml(h); setStatus('ready') })
-      .catch(() => setStatus('error'))
-  }, [triplets, highlight])
+      .then(html => {
+        if (!cancelled) setResult({ key: requestKey, html, error: false })
+      })
+      .catch(() => {
+        if (!cancelled) setResult({ key: requestKey, html: '', error: true })
+      })
 
-  if (status === 'loading') {
+    return () => {
+      cancelled = true
+    }
+  }, [triplets, highlight, requestKey])
+
+  const isCurrentResult = result.key === requestKey
+
+  if (triplets.length > 0 && !isCurrentResult) {
     return (
       <div className="kg-wrapper">
         <div className="kg-state">
           <div className="kg-loading">
             <span /><span /><span />
           </div>
-          <p className="kg-hint">Graf oluşturuluyor…</p>
+          <p className="kg-hint">{labels.generating}</p>
         </div>
       </div>
     )
   }
 
-  if (status === 'error') {
+  if (isCurrentResult && result.error) {
     return (
       <div className="kg-wrapper">
         <div className="kg-state">
-          <p className="kg-hint kg-hint--error">Graf yüklenemedi.</p>
+          <p className="kg-hint kg-hint--error">{labels.loadError}</p>
         </div>
       </div>
     )
   }
 
-  if (status === 'empty' || !html) {
+  if (!triplets.length || !result.html) {
     return (
       <div className="kg-wrapper">
         <div className="kg-state">
-          <p className="kg-hint">Triplet bekleniyor…</p>
+          <p className="kg-hint">{labels.waiting}</p>
         </div>
       </div>
     )
@@ -73,8 +90,8 @@ export default function KGGraph({ triplets = [], highlight = [] }) {
     <div className="kg-wrapper">
       <iframe
         className="kg-frame"
-        srcDoc={html}
-        title="Bilgi Grafı"
+        srcDoc={result.html}
+        title={labels.title}
         sandbox="allow-scripts"
       />
     </div>

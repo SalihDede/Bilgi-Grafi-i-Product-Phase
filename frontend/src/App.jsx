@@ -1,63 +1,71 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useMemo, useRef } from 'react'
 import './App.css'
 import GraphCanvas from './GraphCanvas'
 import ResultCard  from './ResultCard'
 import TripleComparisonTable from './TripleComparisonTable'
 import { downloadJson, parseImportedTriples } from './utils/triplesIO'
+import {
+  LANGUAGE_OPTIONS,
+  getInitialLanguage,
+  getOptionLabel,
+  getSlotLabel,
+  getUiText,
+  saveLanguage,
+} from './i18n'
 
 const GROUPS = [
   {
     id: 'veri',
     cx: 0.1, cy: 0.28,
     nodes: [
-      { id: 'Wikipedia',    type: 'step' },
-      { id: 'Wikidata',     type: 'step' },
-      { id: 'Akademik',     type: 'step' },
-      { id: 'Veri Toplama', type: 'step' },
+      { id: 'wikipedia',      labelKey: 'wikipedia',      type: 'step' },
+      { id: 'wikidata',       labelKey: 'wikidata',       type: 'step' },
+      { id: 'academic',       labelKey: 'academic',       type: 'step' },
+      { id: 'dataCollection', labelKey: 'dataCollection', type: 'step' },
     ],
     links: [
-      { source: 'Wikipedia',    target: 'Veri Toplama' },
-      { source: 'Wikidata',     target: 'Veri Toplama' },
-      { source: 'Akademik',     target: 'Veri Toplama' },
+      { source: 'wikipedia', target: 'dataCollection' },
+      { source: 'wikidata',  target: 'dataCollection' },
+      { source: 'academic',  target: 'dataCollection' },
     ],
   },
   {
     id: 'llm',
     cx: 0.9, cy: 0.22,
     nodes: [
-      { id: 'LLM',            type: 'step' },
-      { id: 'Triple Çıkarım', type: 'step' },
-      { id: 'APE / DSPy',     type: 'step' },
+      { id: 'llm',              labelKey: 'llm',              type: 'step' },
+      { id: 'tripleExtraction', labelKey: 'tripleExtraction', type: 'step' },
+      { id: 'apeDspy',          labelKey: 'apeDspy',          type: 'step' },
     ],
     links: [
-      { source: 'APE / DSPy', target: 'LLM' },
-      { source: 'LLM',        target: 'Triple Çıkarım' },
+      { source: 'apeDspy', target: 'llm' },
+      { source: 'llm',     target: 'tripleExtraction' },
     ],
   },
   {
     id: 'dogrulama',
     cx: 0.1, cy: 0.75,
     nodes: [
-      { id: 'Wikontic',              type: 'step' },
-      { id: 'Ontoloji Doğrulama',    type: 'step' },
-      { id: 'Maliyet Optimizasyonu', type: 'step' },
+      { id: 'wikontic',             labelKey: 'wikontic',             type: 'step' },
+      { id: 'ontologyValidation',   labelKey: 'ontologyValidation',   type: 'step' },
+      { id: 'costOptimization',     labelKey: 'costOptimization',     type: 'step' },
     ],
     links: [
-      { source: 'Wikontic',           target: 'Ontoloji Doğrulama' },
-      { source: 'Ontoloji Doğrulama', target: 'Maliyet Optimizasyonu' },
+      { source: 'wikontic',           target: 'ontologyValidation' },
+      { source: 'ontologyValidation', target: 'costOptimization' },
     ],
   },
   {
     id: 'sonuc',
     cx: 0.9, cy: 0.78,
     nodes: [
-      { id: 'Varlık Tekilleştirme', type: 'step' },
-      { id: 'Bilgi Grafı',          type: 'person' },
-      { id: '22M+ Triple',          type: 'person' },
+      { id: 'entityDeduplication', labelKey: 'entityDeduplication', type: 'step' },
+      { id: 'knowledgeGraph',      labelKey: 'knowledgeGraph',      type: 'person' },
+      { id: 'triples22m',          labelKey: 'triples22m',          type: 'person' },
     ],
     links: [
-      { source: 'Varlık Tekilleştirme', target: 'Bilgi Grafı' },
-      { source: 'Bilgi Grafı',          target: '22M+ Triple' },
+      { source: 'entityDeduplication', target: 'knowledgeGraph' },
+      { source: 'knowledgeGraph',      target: 'triples22m' },
     ],
   },
 ]
@@ -71,7 +79,7 @@ const KG_OPTIONS = [
 ]
 
 const PROMPT_OPTIONS = [
-  { id: 'temel', label: 'Temel Prompt' },
+  { id: 'temel', labelKey: 'basicPrompt' },
   { id: 'ape', label: 'APE' },
   { id: 'dspy', label: 'DSPy' },
   { id: 'textgrad', label: 'TextGrad' },
@@ -85,12 +93,18 @@ const EMBEDDING_OPTIONS = [
 ]
 
 const ONTOLOGY_LANGUAGE_OPTIONS = [
-  { id: 'en', label: 'English Ontology' },
-  { id: 'tr', label: 'Turkish Ontology' },
+  { id: 'en', labelKey: 'englishOntology' },
+  { id: 'tr', labelKey: 'turkishOntology' },
 ]
 
-function getOptionLabel(options, id) {
-  return options.find(option => option.id === id)?.label || id
+function getLocalizedGroups(t) {
+  return GROUPS.map(group => ({
+    ...group,
+    nodes: group.nodes.map(node => ({
+      ...node,
+      label: t.graphGroups[node.labelKey] || node.id,
+    })),
+  }))
 }
 
 function getCardStats(cards) {
@@ -175,6 +189,7 @@ function safeFilePart(value) {
 }
 
 function App() {
+  const [language, setLanguage] = useState(getInitialLanguage)
   const [text, setText]           = useState('')
   const [models, setModels]       = useState([])
   const [model, setModel]         = useState('')
@@ -188,6 +203,8 @@ function App() {
   const [selectedEmbedding, setSelectedEmbedding] = useState('contriever')
   const [selectedOntologyLanguage, setSelectedOntologyLanguage] = useState('en')
   const referenceInputRef = useRef(null)
+  const t = getUiText(language)
+  const graphGroups = useMemo(() => getLocalizedGroups(t), [t])
 
   useEffect(() => {
     fetch('/api/models')
@@ -197,6 +214,11 @@ function App() {
         if (data.length > 0) setModel(data[0].id)
       })
   }, [])
+
+  useEffect(() => {
+    saveLanguage(language)
+    document.documentElement.lang = language
+  }, [language])
 
   const isActive = text.length > 0
   const summaryStats = getCardStats(cards)
@@ -216,7 +238,7 @@ function App() {
 
     reader.onload = () => {
       try {
-        const parsed = parseImportedTriples(reader.result)
+        const parsed = parseImportedTriples(reader.result, t.importErrors)
         setReferenceCard({
           id: `reference-${Date.now()}`,
           fileName: file.name,
@@ -228,12 +250,12 @@ function App() {
         })
         setReferenceImportError('')
       } catch (error) {
-        setReferenceImportError(error.message || 'Referans JSON okunamadı.')
+        setReferenceImportError(error.message || t.app.referenceReadError)
       }
     }
 
     reader.onerror = () => {
-      setReferenceImportError('Dosya okunamadı.')
+      setReferenceImportError(t.app.fileReadError)
     }
 
     reader.readAsText(file)
@@ -258,7 +280,7 @@ function App() {
     const isReference = type === 'reference'
     const fileStem = isReference
       ? `reference-${safeFilePart(card.fileName)}`
-      : `${safeFilePart(slotLabel)}-${safeFilePart(card.kgLabel)}`
+      : `${safeFilePart(slotLabel)}-${safeFilePart(getOptionLabel(KG_OPTIONS, card.kgType, t))}`
 
     downloadJson({
       schema_version: 1,
@@ -326,7 +348,7 @@ function App() {
         .filter(card => card.status === 'done')
         .map(card => getGeneratedSlotExport(
           card,
-          `Slot ${String.fromCharCode(65 + cards.findIndex(item => item.id === card.id))}`
+          getSlotLabel(cards.findIndex(item => item.id === card.id), t)
         )),
     }, `comparison-bundle-${exportedAt.slice(0, 10)}.json`)
   }
@@ -347,17 +369,9 @@ function App() {
 
     handleGraphSend({
       kg: selectedKg,
-      kgLabel: getOptionLabel(KG_OPTIONS, selectedKg),
       prompt: selectedPrompt,
-      promptLabel: getOptionLabel(PROMPT_OPTIONS, selectedPrompt),
       embedding,
-      embeddingLabel: selectedKg === 'wicontic'
-        ? getOptionLabel(EMBEDDING_OPTIONS, embedding)
-        : null,
       ontologyLanguage: selectedKg === 'wicontic' ? selectedOntologyLanguage : null,
-      ontologyLabel: selectedKg === 'wicontic'
-        ? getOptionLabel(ONTOLOGY_LANGUAGE_OPTIONS, selectedOntologyLanguage)
-        : null,
     })
   }
 
@@ -370,13 +384,9 @@ function App() {
       model,
       text,
       kgType:         sel.kg,
-      kgLabel:        sel.kgLabel,
       promptType:     sel.prompt,
-      promptLabel:    sel.promptLabel,
       embeddingModel: sel.embedding || null,
-      embeddingLabel: sel.embeddingLabel || null,
       ontologyLanguage: sel.ontologyLanguage || null,
-      ontologyLabel:  sel.ontologyLabel || null,
       status:         'loading',
       triplets:       [],
       highlight:      [],
@@ -413,7 +423,7 @@ function App() {
       ))
     } catch (error) {
       setCards(prev => prev.map(c => c.id === cardId
-        ? { ...c, status: 'error', errorMessage: error.message || 'LLM isteği başarısız.' }
+        ? { ...c, status: 'error', errorMessage: error.message || t.app.llmRequestFailed }
         : c
       ))
     }
@@ -421,34 +431,34 @@ function App() {
 
   return (
     <div className="app-shell">
-      <GraphCanvas groups={GROUPS} hidden={isActive} />
+      <GraphCanvas groups={graphGroups} hidden={isActive} />
 
-      <aside className="studio-sidebar" aria-label="Experiment setup">
+      <aside className="studio-sidebar" aria-label={t.app.sidebarAria}>
         <div className="brand-lockup">
-          <span>Research</span>
-          <strong>Studio</strong>
+          <span>{t.app.brandResearch}</span>
+          <strong>{t.app.brandStudio}</strong>
         </div>
 
         <section className="setup-card">
           <div className="setup-icon" aria-hidden="true">E</div>
           <div>
-            <h2>Experiment Setup</h2>
-            <p>v2.4.1-alpha</p>
+            <h2>{t.app.experimentSetup}</h2>
+            <p>{t.app.version}</p>
           </div>
         </section>
 
         <section className="reference-import" aria-labelledby="reference-import-title">
           <div className="reference-import-header">
             <div>
-              <span className="reference-import-kicker">Reference Triples</span>
-              <h2 id="reference-import-title">Ground Truth</h2>
+              <span className="reference-import-kicker">{t.app.referenceTriples}</span>
+              <h2 id="reference-import-title">{t.app.groundTruth}</h2>
             </div>
             {referenceCard && (
               <button
                 className="reference-clear-button"
                 type="button"
                 onClick={handleClearReference}
-                aria-label="Referansı temizle"
+                aria-label={t.app.clearReferenceAria}
               >
                 ×
               </button>
@@ -469,9 +479,9 @@ function App() {
           {referenceCard ? (
             <div className="reference-loaded">
               <span className="reference-file-name">{referenceCard.fileName}</span>
-              <strong>{referenceCard.triplets.length} triple</strong>
+              <strong>{referenceCard.triplets.length} {t.app.tripleUnit}</strong>
               {referenceCard.skipped > 0 && (
-                <small>{referenceCard.skipped} satır atlandı</small>
+                <small>{referenceCard.skipped} {t.app.skippedRows}</small>
               )}
             </div>
           ) : (
@@ -490,9 +500,9 @@ function App() {
                 type="button"
                 onClick={() => referenceInputRef.current?.click()}
               >
-                Import JSON
+                {t.app.importJson}
               </button>
-              <span>Drop JSON file here</span>
+              <span>{t.app.dropJson}</span>
             </div>
           )}
 
@@ -505,7 +515,7 @@ function App() {
           <section className="control-group" aria-labelledby="prompt-tech-title">
             <div className="control-title" id="prompt-tech-title">
               <span className="nav-icon" aria-hidden="true">P</span>
-              Prompt Tech
+              {t.app.promptTech}
             </div>
             <div className="segmented-options">
               {PROMPT_OPTIONS.map(option => (
@@ -515,7 +525,7 @@ function App() {
                   type="button"
                   onClick={() => setSelectedPrompt(option.id)}
                 >
-                  {option.label}
+                  {getOptionLabel(PROMPT_OPTIONS, option.id, t)}
                 </button>
               ))}
             </div>
@@ -524,7 +534,7 @@ function App() {
           <section className="control-group" aria-labelledby="source-title">
             <div className="control-title" id="source-title">
               <span className="nav-icon" aria-hidden="true">S</span>
-              Source
+              {t.app.source}
             </div>
             <div className="segmented-options">
               {KG_OPTIONS.map(option => (
@@ -534,7 +544,7 @@ function App() {
                   type="button"
                   onClick={() => setSelectedKg(option.id)}
                 >
-                  {option.label}
+                  {getOptionLabel(KG_OPTIONS, option.id, t)}
                 </button>
               ))}
             </div>
@@ -545,7 +555,7 @@ function App() {
               <section className="control-group" aria-labelledby="ontology-language-title">
                 <div className="control-title" id="ontology-language-title">
                   <span className="nav-icon" aria-hidden="true">O</span>
-                  Ontology
+                  {t.app.ontology}
                 </div>
                 <div className="segmented-options">
                   {ONTOLOGY_LANGUAGE_OPTIONS.map(option => (
@@ -555,7 +565,7 @@ function App() {
                       type="button"
                       onClick={() => handleOntologyLanguageChange(option.id)}
                     >
-                      {option.label}
+                      {getOptionLabel(ONTOLOGY_LANGUAGE_OPTIONS, option.id, t)}
                     </button>
                   ))}
                 </div>
@@ -564,7 +574,7 @@ function App() {
               <section className="control-group" aria-labelledby="embedding-title">
                 <div className="control-title" id="embedding-title">
                   <span className="nav-icon" aria-hidden="true">M</span>
-                  Embedding Model
+                  {t.app.embeddingModel}
                 </div>
                 <select
                   className="model-select"
@@ -581,25 +591,25 @@ function App() {
           )}
         </div>
 
-        <nav className="studio-nav" aria-label="Selected workflow">
+        <nav className="studio-nav" aria-label={t.app.selectedWorkflowAria}>
           <div className="studio-nav-item">
             <span className="nav-icon" aria-hidden="true">P</span>
-            {getOptionLabel(PROMPT_OPTIONS, selectedPrompt)}
+            {getOptionLabel(PROMPT_OPTIONS, selectedPrompt, t)}
           </div>
           <div className="studio-nav-item">
             <span className="nav-icon" aria-hidden="true">S</span>
-            {getOptionLabel(KG_OPTIONS, selectedKg)}
+            {getOptionLabel(KG_OPTIONS, selectedKg, t)}
           </div>
           <div className={`studio-nav-item ${selectedKg === 'wicontic' ? '' : 'muted'}`}>
             <span className="nav-icon" aria-hidden="true">M</span>
             {selectedKg === 'wicontic'
-              ? `${getOptionLabel(ONTOLOGY_LANGUAGE_OPTIONS, selectedOntologyLanguage)} / ${getOptionLabel(EMBEDDING_OPTIONS, selectedOntologyLanguage === 'tr' ? 'turkish_e5_large' : selectedEmbedding)}`
-              : 'Embedding not required'}
+              ? `${getOptionLabel(ONTOLOGY_LANGUAGE_OPTIONS, selectedOntologyLanguage, t)} / ${getOptionLabel(EMBEDDING_OPTIONS, selectedOntologyLanguage === 'tr' ? 'turkish_e5_large' : selectedEmbedding, t)}`
+              : t.app.embeddingNotRequired}
           </div>
         </nav>
 
         <div className="sidebar-field">
-          <label className="model-label" htmlFor="model-select">Model Selection</label>
+          <label className="model-label" htmlFor="model-select">{t.app.modelSelection}</label>
           <select
             id="model-select"
             className="model-select"
@@ -616,12 +626,27 @@ function App() {
 
       <main className={`page ${submitted ? 'submitted' : ''}`}>
         <header className="topbar">
-          <nav className="topbar-tabs" aria-label="Views">
-            <button className="topbar-tab active" type="button">Overview</button>
+          <nav className="topbar-tabs" aria-label={t.app.viewsAria}>
+            <button className="topbar-tab active" type="button">{t.app.overview}</button>
           </nav>
           <div className="topbar-actions">
+            <div className="language-toggle" role="group" aria-label={t.language.ariaLabel}>
+              {LANGUAGE_OPTIONS.map(option => (
+                <button
+                  key={option.id}
+                  className={`language-toggle-button ${language === option.id ? 'active' : ''}`}
+                  type="button"
+                  aria-pressed={language === option.id}
+                  aria-label={`${t.language.selectLanguage}: ${t.language[option.id]}`}
+                  onClick={() => setLanguage(option.id)}
+                >
+                  <span>{option.shortLabel}</span>
+                  <strong>{t.language[option.id]}</strong>
+                </button>
+              ))}
+            </div>
             <button className="run-button" type="button" disabled={!text.trim()} onClick={handleSend}>
-              Run Comparison
+              {t.app.runComparison}
             </button>
           </div>
         </header>
@@ -629,19 +654,16 @@ function App() {
         <div className={`container ${submitted ? 'submitted' : ''}`}>
           <section className="hero-copy">
             <div>
-              <h1 className="title">Empirical Canvas</h1>
-              <p className="subtitle">
-                Configure and benchmark information extraction strategies using
-                diverse prompting frameworks and retrieval sources.
-              </p>
+              <h1 className="title">{t.app.title}</h1>
+              <p className="subtitle">{t.app.subtitle}</p>
             </div>
-            <div className="summary-pills" aria-label="Experiment summary">
+            <div className="summary-pills" aria-label={t.app.summaryAria}>
               <div className="summary-pill">
-                <span>Active Slots</span>
+                <span>{t.app.activeSlots}</span>
                 <strong>{String(cards.length).padStart(2, '0')}</strong>
               </div>
               <div className="summary-pill">
-                <span>Limit</span>
+                <span>{t.app.limit}</span>
                 <strong>{cards.length}/3</strong>
               </div>
             </div>
@@ -650,60 +672,60 @@ function App() {
           <section className={`input-wrapper ${submitted ? 'submitted' : ''}`}>
             <div className="input-header">
               <div>
-                <span className="input-kicker">Input Paragraph</span>
-                <h2>Research Text</h2>
+                <span className="input-kicker">{t.app.inputParagraph}</span>
+                <h2>{t.app.researchText}</h2>
               </div>
-              <span className="input-status">Ready for benchmark</span>
+              <span className="input-status">{t.app.readyForBenchmark}</span>
             </div>
             <div className="textarea-wrapper">
               <textarea
                 className="text-input"
                 value={text}
                 onChange={(e) => setText(e.target.value.slice(0, MAX))}
-                placeholder="Ey Türk gençliği! Birinci vazifen; Türk istiklalini, Türk cumhuriyetini, ilelebet muhafaza ve müdafaa etmektir."
+                placeholder={t.app.textPlaceholder}
                 rows={6}
               />
             </div>
             <div className="input-metrics">
               <span className={`char-count ${text.length === MAX ? 'limit' : ''}`}>
-                Characters <strong>{text.length}</strong> / {MAX}
+                {t.app.characters} <strong>{text.length}</strong> / {MAX}
               </span>
-              <span>Tokens <strong>{Math.ceil(text.trim().length / 4) || 0}</strong></span>
+              <span>{t.app.tokens} <strong>{Math.ceil(text.trim().length / 4) || 0}</strong></span>
             </div>
           </section>
         </div>
 
         {submitted && (
           <section className="comparison-section">
-            <section className={`performance-summary ${referenceMetrics ? 'performance-summary--with-reference' : ''}`} aria-label="Performance summary">
+            <section className={`performance-summary ${referenceMetrics ? 'performance-summary--with-reference' : ''}`} aria-label={t.app.performanceSummaryAria}>
               <div className="summary-metric">
-                <span>Total Configs</span>
+                <span>{t.app.totalConfigs}</span>
                 <strong>{cards.length}</strong>
               </div>
               <div className="summary-metric">
-                <span>Completed</span>
+                <span>{t.app.completed}</span>
                 <strong>{summaryStats.completedCount}</strong>
               </div>
               <div className="summary-metric">
-                <span>Triples</span>
+                <span>{t.app.triples}</span>
                 <strong>{summaryStats.tripleCount}</strong>
               </div>
               <div className="summary-metric">
-                <span>Entities</span>
+                <span>{t.app.entities}</span>
                 <strong>{summaryStats.entityCount}</strong>
               </div>
               <div className="summary-metric">
-                <span>Relations</span>
+                <span>{t.app.relations}</span>
                 <strong>{summaryStats.relationCount}</strong>
               </div>
               {referenceMetrics && (
                 <>
                   <div className="summary-metric summary-metric--reference">
-                    <span>Precision</span>
+                    <span>{t.app.precision}</span>
                     <strong>{formatPercent(referenceMetrics.precision)}</strong>
                   </div>
                   <div className="summary-metric summary-metric--reference">
-                    <span>Recall</span>
+                    <span>{t.app.recall}</span>
                     <strong>{formatPercent(referenceMetrics.recall)}</strong>
                   </div>
                 </>
@@ -712,8 +734,8 @@ function App() {
 
             <div className="comparison-header">
               <div>
-                <h2>Comparison Slots</h2>
-                <span>Live benchmark</span>
+                <h2>{t.app.comparisonSlots}</h2>
+                <span>{t.app.liveBenchmark}</span>
               </div>
               <div className="comparison-actions">
                 <strong>{cards.length}/3</strong>
@@ -723,7 +745,7 @@ function App() {
                   disabled={cards.filter(card => card.status === 'done').length === 0 && !referenceCard}
                   onClick={handleExportAll}
                 >
-                  Export All
+                  {t.app.exportAll}
                 </button>
                 <button
                   className="add-slot-button"
@@ -731,7 +753,7 @@ function App() {
                   disabled={cards.length >= 3}
                   onClick={handleAddSlot}
                 >
-                  Add Slot
+                  {t.app.addSlot}
                 </button>
               </div>
             </div>
@@ -739,38 +761,44 @@ function App() {
               {referenceCard && (
                 <ResultCard
                   variant="reference"
-                  slotLabel="Reference"
+                  slotLabel={t.app.referenceSlot}
                   text={text}
                   {...referenceCard}
                   onDelete={handleClearReference}
-                  onExport={() => handleExportCard(referenceCard, 'Reference', 'reference')}
+                  onExport={() => handleExportCard(referenceCard, t.app.referenceSlot, 'reference')}
+                  t={t}
                 />
               )}
               {cards.map(card => (
                 <ResultCard
                   key={card.id}
-                  slotLabel={`Slot ${String.fromCharCode(65 + cards.findIndex(item => item.id === card.id))}`}
+                  slotLabel={getSlotLabel(cards.findIndex(item => item.id === card.id), t)}
                   {...card}
+                  kgLabel={getOptionLabel(KG_OPTIONS, card.kgType, t)}
+                  promptLabel={getOptionLabel(PROMPT_OPTIONS, card.promptType, t)}
+                  embeddingLabel={card.embeddingModel ? getOptionLabel(EMBEDDING_OPTIONS, card.embeddingModel, t) : null}
+                  ontologyLabel={card.ontologyLanguage ? getOptionLabel(ONTOLOGY_LANGUAGE_OPTIONS, card.ontologyLanguage, t) : null}
                   promptType={card.promptType}
                   onDelete={() => setCards(prev => prev.filter(c => c.id !== card.id))}
                   onExport={() => handleExportCard(
                     card,
-                    `Slot ${String.fromCharCode(65 + cards.findIndex(item => item.id === card.id))}`,
+                    getSlotLabel(cards.findIndex(item => item.id === card.id), t),
                     'generated'
                   )}
+                  t={t}
                 />
               ))}
               {cards.length < 3 && (
                 <div className="plus-slot">
                   <button className="plus-slot-button" type="button" onClick={handleAddSlot}>
                     <span>+</span>
-                    Add configured slot
+                    {t.app.addConfiguredSlot}
                   </button>
                 </div>
               )}
             </div>
 
-            <TripleComparisonTable cards={cards} referenceCard={referenceCard} />
+            <TripleComparisonTable cards={cards} referenceCard={referenceCard} t={t} />
           </section>
         )}
       </main>

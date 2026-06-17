@@ -387,6 +387,50 @@
   gap: 14px;
 }
 
+.language-toggle {
+  min-height: 48px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 8px;
+  background: rgba(239, 246, 244, 0.94);
+}
+
+.language-toggle-button {
+  min-width: 74px;
+  min-height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 0 10px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: #52615e;
+  cursor: pointer;
+  font-size: 11px;
+  font-weight: 900;
+}
+
+.language-toggle-button span {
+  color: inherit;
+  font: 900 12px/1 'Manrope', sans-serif;
+}
+
+.language-toggle-button strong {
+  color: inherit;
+  font-size: 11px;
+  line-height: 1;
+}
+
+.language-toggle-button.active {
+  background: #ffffff;
+  color: var(--blue);
+  box-shadow: var(--ambient-shadow);
+}
+
 .run-button {
   min-width: 154px;
   height: 48px;

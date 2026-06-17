@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { getSlotLabel, getUiText } from './i18n'
 
 function normalizeValue(value) {
   return String(value || '').trim()
@@ -10,10 +11,6 @@ function getTripleKey(triplet) {
     normalizeValue(triplet.ilişki).toLocaleLowerCase('tr-TR'),
     normalizeValue(triplet.uç).toLocaleLowerCase('tr-TR'),
   ].join('||')
-}
-
-function getSlotName(index) {
-  return `Slot ${String.fromCharCode(65 + index)}`
 }
 
 function ensureRow(rowMap, triplet, key) {
@@ -68,7 +65,8 @@ function buildComparisonRows(cards, referenceCard) {
     })
 }
 
-export default function TripleComparisonTable({ cards, referenceCard }) {
+export default function TripleComparisonTable({ cards, referenceCard, t }) {
+  const copy = t?.tripleTable ?? getUiText('tr').tripleTable
   const [filter, setFilter] = useState('all')
   const completedCards = useMemo(() => cards.filter(card => card.status === 'done'), [cards])
   const rows = useMemo(() => buildComparisonRows(cards, referenceCard), [cards, referenceCard])
@@ -84,43 +82,43 @@ export default function TripleComparisonTable({ cards, referenceCard }) {
 
   if (completedCards.length === 0 && !referenceCard) {
     return (
-      <section className="triple-compare" aria-label="Triple comparison table">
+      <section className="triple-compare" aria-label={copy.aria}>
         <div className="triple-compare-empty">
-          <span>Triple Matrix</span>
-          <strong>Tablo için tamamlanan slot bekleniyor.</strong>
+          <span>{copy.emptyKicker}</span>
+          <strong>{copy.emptyMessage}</strong>
         </div>
       </section>
     )
   }
 
   return (
-    <section className="triple-compare" aria-label="Triple comparison table">
+    <section className="triple-compare" aria-label={copy.aria}>
       <div className="triple-compare-header">
         <div>
-          <span>Detailed Comparison</span>
-          <h2>Triple Matrix</h2>
+          <span>{copy.detailedComparison}</span>
+          <h2>{copy.matrixTitle}</h2>
         </div>
-        <div className="triple-filter-group" aria-label="Triple filters">
+        <div className="triple-filter-group" aria-label={copy.filtersAria}>
           <button
             type="button"
             className={`triple-filter ${filter === 'all' ? 'active' : ''}`}
             onClick={() => setFilter('all')}
           >
-            All <strong>{rows.length}</strong>
+            {copy.all} <strong>{rows.length}</strong>
           </button>
           <button
             type="button"
             className={`triple-filter ${filter === 'same' ? 'active' : ''}`}
             onClick={() => setFilter('same')}
           >
-            Same <strong>{sameCount}</strong>
+            {copy.same} <strong>{sameCount}</strong>
           </button>
           <button
             type="button"
             className={`triple-filter ${filter === 'different' ? 'active' : ''}`}
             onClick={() => setFilter('different')}
           >
-            Different <strong>{differentCount}</strong>
+            {copy.different} <strong>{differentCount}</strong>
           </button>
           {hasReference && (
             <button
@@ -128,7 +126,7 @@ export default function TripleComparisonTable({ cards, referenceCard }) {
               className={`triple-filter ${filter === 'reference-match' ? 'active' : ''}`}
               onClick={() => setFilter('reference-match')}
             >
-              Reference Match <strong>{referenceMatchCount}</strong>
+              {copy.referenceMatch} <strong>{referenceMatchCount}</strong>
             </button>
           )}
         </div>
@@ -138,15 +136,15 @@ export default function TripleComparisonTable({ cards, referenceCard }) {
         <table className="triple-table">
           <thead>
             <tr>
-              <th>Match</th>
-              <th>Reference</th>
-              <th>Baş</th>
-              <th>İlişki</th>
-              <th>Uç</th>
-              <th>Tip</th>
+              <th>{copy.match}</th>
+              <th>{copy.reference}</th>
+              <th>{copy.subject}</th>
+              <th>{copy.relation}</th>
+              <th>{copy.object}</th>
+              <th>{copy.type}</th>
               {completedCards.map(card => {
                 const originalIndex = cards.findIndex(item => item.id === card.id)
-                return <th key={card.id}>{getSlotName(originalIndex)}</th>
+                return <th key={card.id}>{getSlotLabel(originalIndex, t ?? getUiText('tr'))}</th>
               })}
             </tr>
           </thead>
@@ -157,7 +155,7 @@ export default function TripleComparisonTable({ cards, referenceCard }) {
                   <div className="match-badge-stack">
                     {hasReference && (
                       <span className={`match-badge match-badge--reference ${row.inReference ? 'present' : 'missing'}`}>
-                        Ref {row.inReference ? '✓' : '-'}
+                        {copy.refShort} {row.inReference ? '✓' : '-'}
                       </span>
                     )}
                     <span className={`match-badge match-badge--${row.matchType}`}>
@@ -167,7 +165,7 @@ export default function TripleComparisonTable({ cards, referenceCard }) {
                 </td>
                 <td>
                   <span className={`reference-presence ${row.inReference ? 'present' : 'missing'}`}>
-                    {row.inReference ? 'Var' : '-'}
+                    {row.inReference ? copy.present : '-'}
                   </span>
                 </td>
                 <td>{row.subject || '-'}</td>
@@ -181,7 +179,7 @@ export default function TripleComparisonTable({ cards, referenceCard }) {
                 {completedCards.map(card => (
                   <td key={card.id}>
                     <span className={`slot-presence ${row.cards.has(card.id) ? 'present' : 'missing'}`}>
-                      {row.cards.has(card.id) ? 'Var' : '-'}
+                      {row.cards.has(card.id) ? copy.present : '-'}
                     </span>
                   </td>
                 ))}
@@ -192,7 +190,7 @@ export default function TripleComparisonTable({ cards, referenceCard }) {
 
         {visibleRows.length === 0 && (
           <div className="triple-compare-empty triple-compare-empty--inside">
-            <strong>Bu filtrede triple yok.</strong>
+            <strong>{copy.noRowsForFilter}</strong>
           </div>
         )}
       </div>

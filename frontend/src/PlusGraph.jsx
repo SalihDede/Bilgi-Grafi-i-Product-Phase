@@ -1,27 +1,30 @@
 import { useEffect, useRef } from 'react'
 import { forceSimulation, forceLink, forceManyBody, forceCollide } from 'd3-force'
+import { getUiText } from './i18n'
 
-const NODES_DEF = [
-  // level 0 — center
-  { id: 'center',   level: 0 },
-  // level 1 — main branches
-  { id: 'kg',        level: 1, label: 'KG Çıkarım Tekniği' },
-  { id: 'prompt',    level: 1, label: 'Prompt Optimizasyon Tekniği' },
-  { id: 'embedding', level: 1, label: 'Gömme Modeli' },
-  // level 2 — under kg
-  { id: 'kggen',    level: 2, parent: 'kg',     label: 'KG-GEN' },
-  { id: 'wicontic', level: 2, parent: 'kg',     label: 'Wicontic' },
-  { id: 'wikipedia',level: 2, parent: 'kg',     label: 'Wikipedia' },
-  // level 2 — under prompt
-  { id: 'temel',    level: 2, parent: 'prompt', label: 'Temel Prompt' },
-  { id: 'dspy',     level: 2, parent: 'prompt', label: 'DSPy' },
-  { id: 'textgrad', level: 2, parent: 'prompt', label: 'TextGrad' },
-  // level 2 — under embedding (only visible when wicontic is selected)
-  { id: 'contriever',       level: 2, parent: 'embedding', label: 'Contriever' },
-  { id: 'bge_m3',           level: 2, parent: 'embedding', label: 'BGE-M3' },
-  { id: 'turkish_e5_large', level: 2, parent: 'embedding', label: 'Turkish E5' },
-  { id: 'mft_random',       level: 2, parent: 'embedding', label: 'MFT Random' },
-]
+function getNodesDef(labels) {
+  return [
+    // level 0 — center
+    { id: 'center',   level: 0 },
+    // level 1 — main branches
+    { id: 'kg',        level: 1, label: labels.kgTechnique },
+    { id: 'prompt',    level: 1, label: labels.promptTechnique },
+    { id: 'embedding', level: 1, label: labels.embeddingModel },
+    // level 2 — under kg
+    { id: 'kggen',    level: 2, parent: 'kg',     label: 'KG-GEN' },
+    { id: 'wicontic', level: 2, parent: 'kg',     label: 'Wicontic' },
+    { id: 'wikipedia',level: 2, parent: 'kg',     label: 'Wikipedia' },
+    // level 2 — under prompt
+    { id: 'temel',    level: 2, parent: 'prompt', label: labels.basicPrompt },
+    { id: 'dspy',     level: 2, parent: 'prompt', label: 'DSPy' },
+    { id: 'textgrad', level: 2, parent: 'prompt', label: 'TextGrad' },
+    // level 2 — under embedding (only visible when wicontic is selected)
+    { id: 'contriever',       level: 2, parent: 'embedding', label: 'Contriever' },
+    { id: 'bge_m3',           level: 2, parent: 'embedding', label: 'BGE-M3' },
+    { id: 'turkish_e5_large', level: 2, parent: 'embedding', label: 'Turkish E5' },
+    { id: 'mft_random',       level: 2, parent: 'embedding', label: 'MFT Random' },
+  ]
+}
 
 const LINKS_DEF = [
   { source: 'center',    target: 'kg' },
@@ -43,7 +46,8 @@ const R = { 0: 56, 1: 36, 2: 20 }
 
 const isEmbNode = n => n.id === 'embedding' || n.parent === 'embedding'
 
-export default function PlusGraph({ expanded, onToggle, onSend }) {
+export default function PlusGraph({ expanded, onToggle, onSend, language = 'tr' }) {
+  const labels = getUiText(language).plusGraph
   const anchorRef    = useRef(null)
   const canvasRef    = useRef(null)
   const simRef       = useRef(null)
@@ -69,7 +73,7 @@ export default function PlusGraph({ expanded, onToggle, onSend }) {
     const CX = rect.left + rect.width  / 2
     const CY = rect.top  + rect.height / 2
 
-    const nodes = NODES_DEF.map(n => ({
+    const nodes = getNodesDef(labels).map(n => ({
       ...n, x: CX + (Math.random() - 0.5) * 2, y: CY + (Math.random() - 0.5) * 2,
     }))
     nodes[0].fx = CX
@@ -241,7 +245,7 @@ export default function PlusGraph({ expanded, onToggle, onSend }) {
         ctx.fillStyle    = `rgba(27, 68, 216, ${labelAlpha})`
         ctx.textAlign    = 'center'
         ctx.textBaseline = 'alphabetic'
-        ctx.fillText('tıklayarak grafı oluştur', c.x, c.y - r - 14)
+        ctx.fillText(labels.createGraph, c.x, c.y - r - 14)
       } else {
         ctx.beginPath()
         ctx.arc(c.x, c.y, R[0], 0, Math.PI * 2)
@@ -344,7 +348,7 @@ export default function PlusGraph({ expanded, onToggle, onSend }) {
       window.removeEventListener('mousemove', onWindowMove)
       window.removeEventListener('resize',    onResize)
     }
-  }, [])
+  }, [labels])
 
   useEffect(() => {
     const nodes = nodesRef.current

@@ -1,6 +1,7 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import KGGraph from './visualization/KGGraph'
+import { getUiText } from './i18n'
 
 function useStats(triplets = []) {
   const tripleCount   = triplets.length
@@ -58,16 +59,31 @@ export default function ResultCard({
   fileName,
   onDelete,
   onExport,
+  t,
 }) {
   const [expanded, setExpanded] = useState(false)
+  const fallbackText = getUiText('tr')
+  const copy = t?.resultCard ?? fallbackText.resultCard
+  const kgGraphLabels = t?.kgGraph ?? fallbackText.kgGraph
   const isReference = variant === 'reference'
   const { tripleCount, entityCount, relationCount } = useStats(status === 'done' ? triplets : [])
-  const statusLabel = status === 'done' ? 'Ready' : status === 'loading' ? 'Running' : status === 'error' ? 'Error' : 'Queued'
+  const statusLabel = copy.statuses[status] || copy.statuses.queued
   const topRelations = getTopRelations(status === 'done' ? triplets : [])
   const highlightedEntities = Array.isArray(highlight) ? highlight.filter(Boolean).slice(0, 6) : []
-  const title = isReference ? 'Reference / Ground Truth' : kgLabel
-  const kicker = isReference ? 'REFERENCE' : slotLabel
-  const cardText = isReference ? (text || 'Imported ground truth triples.') : text
+  const title = isReference ? copy.referenceTitle : kgLabel
+  const kicker = isReference ? copy.referenceKicker : slotLabel
+  const cardText = isReference ? (text || copy.importedGroundTruth) : text
+
+  useEffect(() => {
+    if (!expanded) return
+
+    function handleKeyDown(event) {
+      if (event.key === 'Escape') setExpanded(false)
+    }
+
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [expanded])
 
   return (
     <div className={`result-card ${isReference ? 'result-card--reference' : ''}`}>
@@ -78,12 +94,12 @@ export default function ResultCard({
         </div>
         <div className="result-card-actions">
           {onExport && status === 'done' && (
-            <button className="result-card-icon-button" onClick={onExport} aria-label="JSON olarak dışa aktar">
+            <button className="result-card-icon-button" onClick={onExport} aria-label={copy.downloadJsonAria}>
               <DownloadIcon />
             </button>
           )}
           {onDelete && (
-            <button className="result-card-icon-button" onClick={onDelete} aria-label="Kartı sil">
+            <button className="result-card-icon-button" onClick={onDelete} aria-label={copy.deleteCardAria}>
               <svg width="10" height="10" viewBox="0 0 10 10" fill="none">
                 <path d="M1 1L9 9M9 1L1 9" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"/>
               </svg>
@@ -96,7 +112,7 @@ export default function ResultCard({
         {isReference ? (
           <span className="result-chip result-chip--reference">
             <span className="result-chip-dot result-chip-dot--reference" />
-            Imported · {fileName}
+            {copy.importedChip} · {fileName}
           </span>
         ) : (
           <>
@@ -129,17 +145,17 @@ export default function ResultCard({
           <div className="result-card-stats">
             <div className="result-card-stat">
               <span className="result-card-stat-value">{tripleCount}</span>
-              <span className="result-card-stat-label">Triple</span>
+              <span className="result-card-stat-label">{copy.tripleStat}</span>
             </div>
             <span className="result-card-stat-sep" />
             <div className="result-card-stat">
               <span className="result-card-stat-value">{entityCount}</span>
-              <span className="result-card-stat-label">Benzersiz Varlık</span>
+              <span className="result-card-stat-label">{copy.uniqueEntityStat}</span>
             </div>
             <span className="result-card-stat-sep" />
             <div className="result-card-stat">
               <span className="result-card-stat-value">{relationCount}</span>
-              <span className="result-card-stat-label">Benzersiz İlişki</span>
+              <span className="result-card-stat-label">{copy.uniqueRelationStat}</span>
             </div>
           </div>
         )}
@@ -153,10 +169,10 @@ export default function ResultCard({
             <div className="result-card-loading">
               <span /><span /><span />
             </div>
-            <p className="result-card-hint">Tripletler çıkarılıyor…</p>
+            <p className="result-card-hint">{copy.extractingTriples}</p>
             {OPTIMIZED_PROMPT_TYPES.has(promptType) && (
               <p className="result-card-hint result-card-hint--note">
-                İlk çalıştırma 30–60 sn sürebilir; sonraki çağrılar hızlıdır.
+                {copy.optimizedPromptNote}
               </p>
             )}
           </div>
@@ -175,17 +191,17 @@ export default function ResultCard({
             <button
               className="result-card-expand"
               onClick={() => setExpanded(true)}
-              aria-label="Grafı büyüt"
+              aria-label={copy.expandGraphAria}
             >
               <ExpandIcon />
             </button>
-            <KGGraph triplets={triplets ?? []} highlight={highlight ?? []} />
+            <KGGraph triplets={triplets ?? []} highlight={highlight ?? []} labels={kgGraphLabels} />
           </>
         )}
       </div>
 
       <div className={`slot-status slot-status--${status}`}>
-        Status: {statusLabel}
+        {copy.statusPrefix}: {statusLabel}
       </div>
 
       {expanded && createPortal(
@@ -193,13 +209,13 @@ export default function ResultCard({
           <div className="kg-modal" onClick={e => e.stopPropagation()}>
             <div className="kg-modal-header">
               <div>
-                <span className="kg-modal-kicker">Graph Explorer</span>
+                <span className="kg-modal-kicker">{copy.graphExplorer}</span>
                 <h2 className="kg-modal-title">{isReference ? title : `${slotLabel} / ${kgLabel}`}</h2>
               </div>
-              <div className="kg-modal-chips" aria-label="Configuration">
+              <div className="kg-modal-chips" aria-label={copy.configurationAria}>
                 {isReference ? (
                   <span className="result-chip result-chip--reference">
-                    <span className="result-chip-dot result-chip-dot--reference" />Imported · {fileName}
+                    <span className="result-chip-dot result-chip-dot--reference" />{copy.importedChip} · {fileName}
                   </span>
                 ) : (
                   <>
@@ -210,7 +226,7 @@ export default function ResultCard({
                         <span className="result-chip-dot result-chip-dot--embedding" />{embeddingLabel}
                       </span>
                     ) : (
-                      <span className="result-chip">No embedding required</span>
+                      <span className="result-chip">{copy.noEmbeddingRequired}</span>
                     )}
                     {ontologyLabel && (
                       <span className="result-chip">
@@ -223,7 +239,7 @@ export default function ResultCard({
               <button
                 className="kg-modal-close"
                 onClick={() => setExpanded(false)}
-                aria-label="Kapat"
+                aria-label={copy.closeAria}
               >
                 <svg width="11" height="11" viewBox="0 0 10 10" fill="none">
                   <path d="M1 1L9 9M9 1L1 9" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/>
@@ -233,33 +249,33 @@ export default function ResultCard({
             <div className="kg-modal-body">
               <div className="graph-explorer-stage">
                 <div className="graph-toolbar">
-                  <span>Standard View</span>
-                  <strong>{tripleCount} triples</strong>
+                  <span>{copy.standardView}</span>
+                  <strong>{tripleCount} {copy.triples.toLowerCase()}</strong>
                 </div>
-                <KGGraph triplets={triplets ?? []} highlight={highlight ?? []} />
+                <KGGraph triplets={triplets ?? []} highlight={highlight ?? []} labels={kgGraphLabels} />
               </div>
-              <aside className="graph-side-panel" aria-label="Graph details">
+              <aside className="graph-side-panel" aria-label={copy.graphDetailsAria}>
                 <section className="graph-panel-section">
-                  <span className="graph-panel-kicker">Configuration</span>
+                  <span className="graph-panel-kicker">{copy.configuration}</span>
                   <h3>{title}</h3>
                   <div className="graph-stat-grid">
                     <div>
-                      <span>Entities</span>
+                      <span>{copy.entities}</span>
                       <strong>{entityCount}</strong>
                     </div>
                     <div>
-                      <span>Relations</span>
+                      <span>{copy.relations}</span>
                       <strong>{relationCount}</strong>
                     </div>
                     <div>
-                      <span>Triples</span>
+                      <span>{copy.triples}</span>
                       <strong>{tripleCount}</strong>
                     </div>
                   </div>
                 </section>
 
                 <section className="graph-panel-section">
-                  <span className="graph-panel-kicker">Highlighted Entities</span>
+                  <span className="graph-panel-kicker">{copy.highlightedEntities}</span>
                   {highlightedEntities.length > 0 ? (
                     <div className="entity-chip-list">
                       {highlightedEntities.map(entity => (
@@ -267,12 +283,12 @@ export default function ResultCard({
                       ))}
                     </div>
                   ) : (
-                    <p className="graph-panel-note">Backend did not return highlighted entities for this graph.</p>
+                    <p className="graph-panel-note">{copy.noHighlightedEntities}</p>
                   )}
                 </section>
 
                 <section className="graph-panel-section">
-                  <span className="graph-panel-kicker">Top Relations</span>
+                  <span className="graph-panel-kicker">{copy.topRelations}</span>
                   {topRelations.length > 0 ? (
                     <div className="relation-list">
                       {topRelations.map(([relation, count]) => (
@@ -283,7 +299,7 @@ export default function ResultCard({
                       ))}
                     </div>
                   ) : (
-                    <p className="graph-panel-note">No relation data is available.</p>
+                    <p className="graph-panel-note">{copy.noRelationData}</p>
                   )}
                 </section>
               </aside>

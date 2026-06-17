@@ -1,5 +1,12 @@
 const TRIPLET_ARRAY_KEYS = ['triplets', 'data']
 
+const DEFAULT_IMPORT_MESSAGES = {
+  invalidJson: 'Geçersiz JSON dosyası.',
+  invalidShape: 'JSON içeriği bir dizi ya da triplets/data alanı içeren bir nesne olmalı.',
+  noTriplesArray: 'JSON içinde okunabilir triplet dizisi bulunamadı.',
+  noValidTriples: 'Geçerli triplet bulunamadı. Her satırda en az baş/subject ve uç/object alanları olmalı.',
+}
+
 const FIELD_ALIASES = {
   baş: ['baş', 'bas', 'subject', 'head', 'source'],
   baş_tipi: ['baş_tipi', 'bas_tipi', 'subject_type', 'head_type', 'source_type'],
@@ -10,17 +17,21 @@ const FIELD_ALIASES = {
   kaynak_cumle: ['kaynak_cumle', 'kaynak_cümle', 'source_sentence'],
 }
 
-function parseJson(rawJson) {
+function getImportMessage(messages, key) {
+  return messages?.[key] || DEFAULT_IMPORT_MESSAGES[key]
+}
+
+function parseJson(rawJson, messages) {
   if (typeof rawJson !== 'string') return rawJson
 
   try {
     return JSON.parse(rawJson)
   } catch {
-    throw new Error('Geçersiz JSON dosyası.')
+    throw new Error(getImportMessage(messages, 'invalidJson'))
   }
 }
 
-function getImportPayload(parsedJson) {
+function getImportPayload(parsedJson, messages) {
   if (Array.isArray(parsedJson)) {
     return {
       rows: parsedJson,
@@ -29,12 +40,12 @@ function getImportPayload(parsedJson) {
   }
 
   if (!parsedJson || typeof parsedJson !== 'object') {
-    throw new Error('JSON içeriği bir dizi ya da triplets/data alanı içeren bir nesne olmalı.')
+    throw new Error(getImportMessage(messages, 'invalidShape'))
   }
 
   const arrayKey = TRIPLET_ARRAY_KEYS.find(key => Array.isArray(parsedJson[key]))
   if (!arrayKey) {
-    throw new Error('JSON içinde okunabilir triplet dizisi bulunamadı.')
+    throw new Error(getImportMessage(messages, 'noTriplesArray'))
   }
 
   return {
@@ -80,9 +91,9 @@ function normalizeTriplet(row) {
   return triplet
 }
 
-export function parseImportedTriples(rawJson) {
-  const parsedJson = parseJson(rawJson)
-  const { rows, highlight } = getImportPayload(parsedJson)
+export function parseImportedTriples(rawJson, messages = DEFAULT_IMPORT_MESSAGES) {
+  const parsedJson = parseJson(rawJson, messages)
+  const { rows, highlight } = getImportPayload(parsedJson, messages)
   const triplets = []
   let skipped = 0
 
@@ -96,7 +107,7 @@ export function parseImportedTriples(rawJson) {
   })
 
   if (rows.length > 0 && triplets.length === 0) {
-    throw new Error('Geçerli triplet bulunamadı. Her satırda en az baş/subject ve uç/object alanları olmalı.')
+    throw new Error(getImportMessage(messages, 'noValidTriples'))
   }
 
   return {

@@ -201,7 +201,7 @@ export default function GraphCanvas({ groups, hidden }) {
         ctx.font = '12px Inter, sans-serif'
         ctx.fillStyle = 'rgba(17, 17, 17, 0.62)'
         ctx.textAlign = 'center'
-        ctx.fillText(n.id, n.x, n.y + r + 14)
+        ctx.fillText(n.label || n.id, n.x, n.y + r + 14)
       })
     }
 
@@ -222,7 +222,7 @@ export default function GraphCanvas({ groups, hidden }) {
       window.removeEventListener('mouseup', onMouseUp)
       window.removeEventListener('resize', onResize)
     }
-  }, [])
+  }, [groups])
 
   return <canvas ref={canvasRef} className={`graph-canvas ${hidden ? 'graph-hidden' : ''}`} />
 }
