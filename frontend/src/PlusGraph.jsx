@@ -22,6 +22,7 @@ function getNodesDef(labels) {
     { id: 'contriever',       level: 2, parent: 'embedding', label: 'Contriever' },
     { id: 'bge_m3',           level: 2, parent: 'embedding', label: 'BGE-M3' },
     { id: 'turkish_e5_large', level: 2, parent: 'embedding', label: 'Turkish E5' },
+    { id: 'turkish_sbert_mean_nli_stsb', level: 2, parent: 'embedding', label: 'Turkish SBERT' },
     { id: 'mft_random',       level: 2, parent: 'embedding', label: 'MFT Random' },
   ]
 }
@@ -39,6 +40,7 @@ const LINKS_DEF = [
   { source: 'embedding', target: 'contriever' },
   { source: 'embedding', target: 'bge_m3' },
   { source: 'embedding', target: 'turkish_e5_large' },
+  { source: 'embedding', target: 'turkish_sbert_mean_nli_stsb' },
   { source: 'embedding', target: 'mft_random' },
 ]
 

@@ -89,6 +89,7 @@ const EMBEDDING_OPTIONS = [
   { id: 'contriever', label: 'Contriever' },
   { id: 'bge_m3', label: 'BGE-M3' },
   { id: 'turkish_e5_large', label: 'Turkish E5' },
+  { id: 'turkish_sbert_mean_nli_stsb', label: 'Turkish SBERT' },
   { id: 'mft_random', label: 'MFT Random' },
 ]
 
@@ -223,9 +224,7 @@ function App() {
   const isActive = text.length > 0
   const summaryStats = getCardStats(cards)
   const referenceMetrics = getReferenceMetrics(cards, referenceCard)
-  const availableEmbeddingOptions = selectedOntologyLanguage === 'tr'
-    ? EMBEDDING_OPTIONS.filter(option => option.id === 'turkish_e5_large')
-    : EMBEDDING_OPTIONS
+  const availableEmbeddingOptions = EMBEDDING_OPTIONS
 
   function handleSend() {
     if (!text.trim()) return
@@ -355,16 +354,11 @@ function App() {
 
   function handleOntologyLanguageChange(language) {
     setSelectedOntologyLanguage(language)
-    if (language === 'tr') {
-      setSelectedEmbedding('turkish_e5_large')
-    } else if (selectedEmbedding === 'turkish_e5_large') {
-      setSelectedEmbedding('contriever')
-    }
   }
 
   function handleAddSlot() {
     const embedding = selectedKg === 'wicontic'
-      ? selectedOntologyLanguage === 'tr' ? 'turkish_e5_large' : selectedEmbedding
+      ? selectedEmbedding
       : null
 
     handleGraphSend({
@@ -578,9 +572,8 @@ function App() {
                 </div>
                 <select
                   className="model-select"
-                  value={selectedOntologyLanguage === 'tr' ? 'turkish_e5_large' : selectedEmbedding}
+                  value={selectedEmbedding}
                   onChange={e => setSelectedEmbedding(e.target.value)}
-                  disabled={selectedOntologyLanguage === 'tr'}
                 >
                   {availableEmbeddingOptions.map(option => (
                     <option key={option.id} value={option.id}>{option.label}</option>
@@ -603,7 +596,7 @@ function App() {
           <div className={`studio-nav-item ${selectedKg === 'wicontic' ? '' : 'muted'}`}>
             <span className="nav-icon" aria-hidden="true">M</span>
             {selectedKg === 'wicontic'
-              ? `${getOptionLabel(ONTOLOGY_LANGUAGE_OPTIONS, selectedOntologyLanguage, t)} / ${getOptionLabel(EMBEDDING_OPTIONS, selectedOntologyLanguage === 'tr' ? 'turkish_e5_large' : selectedEmbedding, t)}`
+              ? `${getOptionLabel(ONTOLOGY_LANGUAGE_OPTIONS, selectedOntologyLanguage, t)} / ${getOptionLabel(EMBEDDING_OPTIONS, selectedEmbedding, t)}`
               : t.app.embeddingNotRequired}
           </div>
         </nav>

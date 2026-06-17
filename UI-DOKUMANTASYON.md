@@ -68,7 +68,7 @@ Sidebar'daki "Model Selection" dropdown'ını doldurur.
   "model": "google/gemini-2.5-flash-lite",
   "prompt_type": "temel | ape | dspy | textgrad",
   "kg_type": "wikipedia | wicontic | kggen",
-  "embedding_model": "contriever | bge_m3 | turkish_e5_large | mft_random",
+  "embedding_model": "contriever | bge_m3 | turkish_e5_large | turkish_sbert_mean_nli_stsb | mft_random",
   "ontology_language": "en | tr"
 }
 ```
@@ -253,7 +253,7 @@ Her slot/referans için kart:
 - API hatalarında **retry** ve daha açıklayıcı geri bildirim.
 - **Erişilebilirlik:** dropzone klavye desteği, modal odak tuzağı (focus trap), kontrast denetimi.
 - **Mobil/responsive** düzen (şu an sabit 260px sidebar masaüstüne göre).
-- Backend `/api/models` listesi tek model içeriyor — çoklu model desteğini UI'da test etme.
+- Backend `/api/models` listesi çoklu model içeriyor — yeni modellerle hata/boş yanıt durumlarını test etme.
 
 **UX / Görsel**
 - Karanlık tema (token altyapısı buna uygun).

@@ -48,7 +48,7 @@ class ExtractRequest(BaseModel):
     model:           str
     prompt_type:     str = "temel"      # temel | ape | dspy | textgrad
     kg_type:         str = "wikipedia"  # wikipedia | wicontic | kggen
-    embedding_model: str = "contriever" # contriever | bge_m3 | turkish_e5_large | mft_random
+    embedding_model: str = "contriever" # contriever | bge_m3 | turkish_e5_large | turkish_sbert_mean_nli_stsb | mft_random
     ontology_language: str = "en"       # en | tr
 
 
@@ -59,9 +59,6 @@ async def _extract_wikontic(
     ontology_language: str,
 ) -> list[dict]:
     """Calls the Wikontic service and normalises response to the app's Turkish field names."""
-    if ontology_language == "tr" and embedding_model != "turkish_e5_large":
-        embedding_model = "turkish_e5_large"
-
     payload = {
         "text":              text,
         "embedding_model":   embedding_model,

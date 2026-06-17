@@ -119,7 +119,11 @@ The list of models shown in the dropdown is controlled by `backend/allowedOpenro
 
 ```json
 [
-  { "id": "google/gemini-2.5-flash-lite", "label": "google/gemini-2.5-flash-lite" }
+  { "id": "google/gemini-2.5-flash-lite", "label": "google/gemini-2.5-flash-lite" },
+  { "id": "google/gemini-3.1-pro-preview", "label": "google/gemini-3.1-pro-preview" },
+  { "id": "openai/gpt-4o-mini", "label": "openai/gpt-4o-mini" },
+  { "id": "deepseek/deepseek-v4-flash", "label": "deepseek/deepseek-v4-flash" },
+  { "id": "mistralai/mistral-small-3.2-24b-instruct", "label": "mistralai/mistral-small-3.2-24b-instruct" }
 ]
 ```
 
@@ -283,7 +287,11 @@ Returns the list of selectable LLM models.
 
 ```json
 [
-  { "id": "google/gemini-2.5-flash-lite", "label": "google/gemini-2.5-flash-lite" }
+  { "id": "google/gemini-2.5-flash-lite", "label": "google/gemini-2.5-flash-lite" },
+  { "id": "google/gemini-3.1-pro-preview", "label": "google/gemini-3.1-pro-preview" },
+  { "id": "openai/gpt-4o-mini", "label": "openai/gpt-4o-mini" },
+  { "id": "deepseek/deepseek-v4-flash", "label": "deepseek/deepseek-v4-flash" },
+  { "id": "mistralai/mistral-small-3.2-24b-instruct", "label": "mistralai/mistral-small-3.2-24b-instruct" }
 ]
 ```
 
@@ -398,7 +406,7 @@ POST http://localhost:8001/extract
 | Field | Options | Description |
 |---|---|---|
 | `text` | any string | Paragraph to extract from |
-| `embedding_model` | `contriever` · `bge_m3` · `turkish_e5_large` · `mft_random` | Embedding model for entity/ontology lookup |
+| `embedding_model` | `contriever` · `bge_m3` · `turkish_e5_large` · `turkish_sbert_mean_nli_stsb` · `mft_random` | Embedding model for entity/ontology lookup |
 | `llm_model` | any OpenAI-compatible model name | LLM used to generate relations |
 
 **Embedding model guide**
@@ -408,6 +416,7 @@ POST http://localhost:8001/extract
 | `contriever` | General-purpose, strong cross-lingual recall |
 | `bge_m3` | High-quality multilingual embeddings |
 | `turkish_e5_large` | Turkish-language text specifically |
+| `turkish_sbert_mean_nli_stsb` | Turkish NLI/STS-B sentence embeddings |
 | `mft_random` | Fast baseline / ablation testing |
 
 **Response from Wikontic**
