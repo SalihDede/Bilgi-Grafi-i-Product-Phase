@@ -21,6 +21,12 @@ function getTopRelations(triplets = []) {
     .slice(0, 4)
 }
 
+function formatDuration(ms) {
+  if (!Number.isFinite(ms) || ms <= 0) return ''
+  if (ms < 1000) return `${Math.round(ms)}ms`
+  return `${(ms / 1000).toFixed(ms < 10000 ? 1 : 0)}s`
+}
+
 function ExpandIcon() {
   return (
     <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
@@ -45,6 +51,7 @@ const OPTIMIZED_PROMPT_TYPES = new Set(['ape', 'dspy', 'textgrad'])
 export default function ResultCard({
   variant = 'generated',
   slotLabel,
+  slotIndex = 0,
   model,
   text,
   kgLabel,
@@ -55,6 +62,7 @@ export default function ResultCard({
   status,
   triplets,
   highlight,
+  durationMs,
   errorMessage,
   fileName,
   onDelete,
@@ -86,7 +94,7 @@ export default function ResultCard({
   }, [expanded])
 
   return (
-    <div className={`result-card ${isReference ? 'result-card--reference' : ''}`}>
+    <div className={`result-card ${isReference ? 'result-card--reference' : `result-card--slot-${slotIndex}`}`}>
       <div className="result-card-header">
         <div>
           <span className="slot-kicker">{kicker}</span>
@@ -201,16 +209,22 @@ export default function ResultCard({
       </div>
 
       <div className={`slot-status slot-status--${status}`}>
-        {copy.statusPrefix}: {statusLabel}
+        {copy.statusPrefix}: {statusLabel}{durationMs ? ` · ${formatDuration(durationMs)}` : ''}
       </div>
 
       {expanded && createPortal(
-        <div className="kg-modal-overlay" onClick={() => setExpanded(false)}>
-          <div className="kg-modal" onClick={e => e.stopPropagation()}>
+        <div className="kg-modal-overlay">
+          <button
+            className="kg-modal-backdrop"
+            type="button"
+            aria-label={copy.closeAria}
+            onClick={() => setExpanded(false)}
+          />
+          <div className="kg-modal" role="dialog" aria-modal="true" aria-labelledby="kg-modal-title">
             <div className="kg-modal-header">
               <div>
                 <span className="kg-modal-kicker">{copy.graphExplorer}</span>
-                <h2 className="kg-modal-title">{isReference ? title : `${slotLabel} / ${kgLabel}`}</h2>
+                <h2 className="kg-modal-title" id="kg-modal-title">{isReference ? title : `${slotLabel} / ${kgLabel}`}</h2>
               </div>
               <div className="kg-modal-chips" aria-label={copy.configurationAria}>
                 {isReference ? (

@@ -3,7 +3,7 @@ import './App.css'
 import GraphCanvas from './GraphCanvas'
 import ResultCard  from './ResultCard'
 import TripleComparisonTable from './TripleComparisonTable'
-import { downloadJson, parseImportedTriples } from './utils/triplesIO'
+import { downloadJson, downloadText, parseImportedTriples } from './utils/triplesIO'
 import {
   LANGUAGE_OPTIONS,
   getInitialLanguage,
@@ -98,6 +98,14 @@ const ONTOLOGY_LANGUAGE_OPTIONS = [
   { id: 'tr', labelKey: 'turkishOntology' },
 ]
 
+const SCIENTIFIC_FORMATS = [
+  { id: 'json', label: 'JSON', extension: 'json', mime: 'application/json;charset=utf-8' },
+  { id: 'jsonld', label: 'JSON-LD', extension: 'jsonld', mime: 'application/ld+json;charset=utf-8' },
+  { id: 'turtle', label: 'RDF/Turtle', extension: 'ttl', mime: 'text/turtle;charset=utf-8' },
+  { id: 'csv', label: 'CSV', extension: 'csv', mime: 'text/csv;charset=utf-8' },
+  { id: 'bibtex', label: 'BibTeX', extension: 'bib', mime: 'application/x-bibtex;charset=utf-8' },
+]
+
 function getLocalizedGroups(t) {
   return GROUPS.map(group => ({
     ...group,
@@ -180,6 +188,164 @@ function formatPercent(value) {
   return `${Math.round(value * 100)}%`
 }
 
+function formatDuration(ms) {
+  if (!Number.isFinite(ms) || ms <= 0) return '-'
+  if (ms < 1000) return `${Math.round(ms)}ms`
+  return `${(ms / 1000).toFixed(ms < 10000 ? 1 : 0)}s`
+}
+
+function getAverageDuration(cards) {
+  const durations = cards
+    .filter(card => card.status === 'done' && Number.isFinite(card.durationMs))
+    .map(card => card.durationMs)
+
+  if (durations.length === 0) return null
+  return durations.reduce((sum, value) => sum + value, 0) / durations.length
+}
+
+function getExperimentFingerprint(text) {
+  const normalized = String(text || '').trim()
+  if (!normalized) return 'sha:pending'
+
+  let hash = 0
+  for (let i = 0; i < normalized.length; i += 1) {
+    hash = ((hash << 5) - hash + normalized.charCodeAt(i)) | 0
+  }
+
+  return `sha:${Math.abs(hash).toString(16).padStart(8, '0').slice(0, 8)}`
+}
+
+function getCardCounts(card) {
+  const entitySet = new Set()
+  const relationSet = new Set()
+
+  ;(card?.triplets ?? []).forEach(triplet => {
+    if (triplet.baş) entitySet.add(triplet.baş)
+    if (triplet.uç) entitySet.add(triplet.uç)
+    if (triplet.ilişki) relationSet.add(triplet.ilişki)
+  })
+
+  return {
+    triples: card?.triplets?.length ?? 0,
+    entities: entitySet.size,
+    relations: relationSet.size,
+  }
+}
+
+function getTopCard(cards, metric) {
+  const completedCards = cards
+    .map((card, index) => ({ card, index }))
+    .filter(item => item.card.status === 'done')
+
+  if (completedCards.length === 0) return null
+
+  return completedCards
+    .map(item => ({ ...item, counts: getCardCounts(item.card) }))
+    .sort((a, b) => b.counts[metric] - a.counts[metric])[0]
+}
+
+function getExperimentFindings(cards, referenceMetrics, t) {
+  const completedCards = cards.filter(card => card.status === 'done')
+  const failedCards = cards.filter(card => card.status === 'error')
+  const runningCards = cards.filter(card => card.status === 'loading')
+  const findings = []
+
+  if (completedCards.length === 0) {
+    findings.push({
+      title: t.app.findingAwaitingTitle,
+      body: t.app.findingAwaitingBody,
+      tone: 'neutral',
+    })
+  } else {
+    const relationLeader = getTopCard(cards, 'relations')
+    if (relationLeader) {
+      findings.push({
+        title: t.app.findingCoverageTitle,
+        body: t.app.findingCoverageBody
+          .replace('{slot}', getSlotLabel(relationLeader.index, t))
+          .replace('{count}', relationLeader.counts.relations),
+        tone: 'positive',
+      })
+    }
+
+    const fastest = completedCards
+      .filter(card => Number.isFinite(card.durationMs))
+      .sort((a, b) => a.durationMs - b.durationMs)[0]
+
+    if (fastest) {
+      const fastestIndex = cards.findIndex(card => card.id === fastest.id)
+      findings.push({
+        title: t.app.findingLatencyTitle,
+        body: t.app.findingLatencyBody
+          .replace('{slot}', getSlotLabel(fastestIndex, t))
+          .replace('{duration}', formatDuration(fastest.durationMs)),
+        tone: 'neutral',
+      })
+    }
+  }
+
+  if (referenceMetrics) {
+    findings.push({
+      title: t.app.findingReferenceTitle,
+      body: t.app.findingReferenceBody
+        .replace('{precision}', formatPercent(referenceMetrics.precision))
+        .replace('{recall}', formatPercent(referenceMetrics.recall)),
+      tone: 'reference',
+    })
+  }
+
+  if (runningCards.length > 0) {
+    findings.push({
+      title: t.app.findingRunningTitle,
+      body: t.app.findingRunningBody.replace('{count}', runningCards.length),
+      tone: 'running',
+    })
+  }
+
+  if (failedCards.length > 0) {
+    findings.push({
+      title: t.app.findingFailureTitle,
+      body: t.app.findingFailureBody.replace('{count}', failedCards.length),
+      tone: 'warning',
+    })
+  }
+
+  return findings.slice(0, 4)
+}
+
+function getAuditEvents(cards, referenceCard, hasText, t) {
+  const events = []
+
+  events.push({
+    id: 'input',
+    label: t.app.auditInputReceived,
+    detail: hasText ? t.app.auditInputReady : t.app.auditInputPending,
+    status: hasText ? 'done' : 'pending',
+  })
+
+  events.push({
+    id: 'reference',
+    label: t.app.auditReference,
+    detail: referenceCard ? referenceCard.fileName : t.app.auditReferencePending,
+    status: referenceCard ? 'done' : 'pending',
+  })
+
+  cards.forEach((card, index) => {
+    events.push({
+      id: card.id,
+      label: `${getSlotLabel(index, t)} · ${card.kgLabel || card.kgType}`,
+      detail: card.status === 'done'
+        ? `${card.triplets?.length ?? 0} ${t.app.tripleUnit} · ${formatDuration(card.durationMs)}`
+        : card.status === 'error'
+          ? (card.errorMessage || t.app.llmRequestFailed)
+          : t.app.auditSlotRunning,
+      status: card.status,
+    })
+  })
+
+  return events
+}
+
 function safeFilePart(value) {
   return String(value || 'triples')
     .trim()
@@ -187,6 +353,169 @@ function safeFilePart(value) {
     .replace(/[^a-z0-9-_]+/gi, '-')
     .replace(/^-+|-+$/g, '')
     .toLowerCase() || 'triples'
+}
+
+function escapeCsv(value) {
+  const text = String(value ?? '')
+  if (!/[",\n\r]/.test(text)) return text
+  return `"${text.replace(/"/g, '""')}"`
+}
+
+function escapeLiteral(value) {
+  return String(value ?? '')
+    .replace(/\\/g, '\\\\')
+    .replace(/"/g, '\\"')
+    .replace(/\n/g, '\\n')
+}
+
+function getExportRows(cards, referenceCard, t) {
+  const rows = []
+
+  cards
+    .forEach((card, index) => {
+      if (card.status !== 'done') return
+
+      ;(card.triplets ?? []).forEach((triplet, tripletIndex) => {
+        rows.push({
+          id: `${card.id}-${tripletIndex}`,
+          slot: getSlotLabel(index, t),
+          source: card.kgType ?? '',
+          prompt: card.promptType ?? '',
+          model: card.model ?? '',
+          embedding: card.embeddingModel ?? '',
+          ontology_language: card.ontologyLanguage ?? '',
+          subject: triplet.baş ?? '',
+          subject_type: triplet.baş_tipi ?? '',
+          relation: triplet.ilişki ?? '',
+          object: triplet.uç ?? '',
+          object_type: triplet.uç_tipi ?? '',
+          evidence: triplet.kaynak_cumle ?? '',
+          reference: false,
+        })
+      })
+    })
+
+  if (referenceCard?.status === 'done') {
+    ;(referenceCard.triplets ?? []).forEach((triplet, tripletIndex) => {
+      rows.push({
+        id: `reference-${tripletIndex}`,
+        slot: t.app.referenceSlot,
+        source: referenceCard.fileName ?? 'reference',
+        prompt: 'ground-truth',
+        model: '',
+        embedding: '',
+        ontology_language: '',
+        subject: triplet.baş ?? '',
+        subject_type: triplet.baş_tipi ?? '',
+        relation: triplet.ilişki ?? '',
+        object: triplet.uç ?? '',
+        object_type: triplet.uç_tipi ?? '',
+        evidence: triplet.kaynak_cumle ?? '',
+        reference: true,
+      })
+    })
+  }
+
+  return rows
+}
+
+function rowsToCsv(rows) {
+  const headers = [
+    'slot',
+    'source',
+    'prompt',
+    'model',
+    'embedding',
+    'ontology_language',
+    'subject',
+    'subject_type',
+    'relation',
+    'object',
+    'object_type',
+    'evidence',
+    'reference',
+  ]
+
+  return [
+    headers.join(','),
+    ...rows.map(row => headers.map(header => escapeCsv(row[header])).join(',')),
+  ].join('\n')
+}
+
+function rowsToJsonLd(rows, inputFingerprint) {
+  return {
+    '@context': {
+      sdp: 'https://schema.sdp-research.local/',
+      slot: 'sdp:slot',
+      source: 'sdp:source',
+      prompt: 'sdp:promptTechnology',
+      model: 'sdp:llmModel',
+      embedding: 'sdp:embeddingModel',
+      subject: 'sdp:subject',
+      relation: 'sdp:relation',
+      object: 'sdp:object',
+      evidence: 'sdp:evidenceSentence',
+      reference: 'sdp:isGroundTruthReference',
+    },
+    '@id': `urn:sdp:experiment:${inputFingerprint.replace(':', '-')}`,
+    '@type': 'sdp:BenchmarkExperiment',
+    'sdp:triples': rows.map((row, index) => ({
+      '@id': `urn:sdp:triple:${index + 1}`,
+      '@type': 'sdp:ExtractedTriple',
+      slot: row.slot,
+      source: row.source,
+      prompt: row.prompt,
+      model: row.model,
+      embedding: row.embedding,
+      subject: row.subject,
+      relation: row.relation,
+      object: row.object,
+      evidence: row.evidence,
+      reference: row.reference,
+    })),
+  }
+}
+
+function rowsToTurtle(rows, inputFingerprint) {
+  const statements = rows.map((row, index) => (
+    `sdp:triple-${index + 1} a sdp:ExtractedTriple ;\n` +
+    `  sdp:experiment "${escapeLiteral(inputFingerprint)}" ;\n` +
+    `  sdp:slot "${escapeLiteral(row.slot)}" ;\n` +
+    `  sdp:source "${escapeLiteral(row.source)}" ;\n` +
+    `  sdp:promptTechnology "${escapeLiteral(row.prompt)}" ;\n` +
+    `  sdp:llmModel "${escapeLiteral(row.model)}" ;\n` +
+    `  sdp:subject "${escapeLiteral(row.subject)}" ;\n` +
+    `  sdp:predicate "${escapeLiteral(row.relation)}" ;\n` +
+    `  sdp:object "${escapeLiteral(row.object)}" ;\n` +
+    `  sdp:evidenceSentence "${escapeLiteral(row.evidence)}" ;\n` +
+    `  sdp:isGroundTruthReference "${row.reference ? 'true' : 'false'}" .`
+  ))
+
+  return [
+    '@prefix sdp: <https://schema.sdp-research.local/> .',
+    '',
+    `sdp:experiment a sdp:BenchmarkExperiment ;`,
+    `  sdp:inputHash "${escapeLiteral(inputFingerprint)}" .`,
+    '',
+    ...statements,
+    '',
+  ].join('\n')
+}
+
+function rowsToBibtex(rows, inputFingerprint) {
+  const year = new Date().getFullYear()
+  const uniqueSources = [...new Set(rows.map(row => row.source).filter(Boolean))]
+  const sourceNote = uniqueSources.length > 0 ? uniqueSources.join(', ') : 'No extracted sources'
+
+  return [
+    `@dataset{sdp_research_studio_${safeFilePart(inputFingerprint)},`,
+    '  title = {SDP Research Studio Benchmark Export},',
+    `  year = {${year}},`,
+    '  publisher = {SDP Research Studio},',
+    `  note = {Input hash: ${inputFingerprint}; triples: ${rows.length}; sources: ${sourceNote}},`,
+    '}',
+    '',
+  ].join('\n')
 }
 
 function App() {
@@ -225,6 +554,36 @@ function App() {
   const summaryStats = getCardStats(cards)
   const referenceMetrics = getReferenceMetrics(cards, referenceCard)
   const availableEmbeddingOptions = EMBEDDING_OPTIONS
+  const completedCards = cards.filter(card => card.status === 'done')
+  const runningCards = cards.filter(card => card.status === 'loading')
+  const hasExportableRows = completedCards.length > 0 || Boolean(referenceCard)
+  const averageDuration = getAverageDuration(cards)
+  const inputFingerprint = getExperimentFingerprint(text)
+  const currentSourceLabel = getOptionLabel(KG_OPTIONS, selectedKg, t)
+  const currentPromptLabel = getOptionLabel(PROMPT_OPTIONS, selectedPrompt, t)
+  const currentEmbeddingLabel = selectedKg === 'wicontic'
+    ? getOptionLabel(EMBEDDING_OPTIONS, selectedEmbedding, t)
+    : t.app.embeddingNotRequired
+  const currentOntologyLabel = selectedKg === 'wicontic'
+    ? getOptionLabel(ONTOLOGY_LANGUAGE_OPTIONS, selectedOntologyLanguage, t)
+    : t.app.staticOntology
+  const experimentFindings = getExperimentFindings(cards, referenceMetrics, t)
+  const auditEvents = getAuditEvents(
+    cards.map(card => ({
+      ...card,
+      kgLabel: getOptionLabel(KG_OPTIONS, card.kgType, t),
+    })),
+    referenceCard,
+    Boolean(text.trim()),
+    t
+  )
+  const workflowSteps = [
+    { id: 'setup', label: t.app.workflowSetup, active: !submitted },
+    { id: 'run', label: t.app.workflowRun, active: submitted && runningCards.length > 0 },
+    { id: 'compare', label: t.app.workflowCompare, active: submitted && runningCards.length === 0 },
+    { id: 'inspect', label: t.app.workflowInspect, active: completedCards.length > 0 },
+    { id: 'export', label: t.app.workflowExport, active: completedCards.length > 0 || Boolean(referenceCard) },
+  ]
 
   function handleSend() {
     if (!text.trim()) return
@@ -299,6 +658,9 @@ function App() {
             prompt_type: card.promptType ?? null,
             embedding_model: card.embeddingModel ?? null,
             ontology_language: card.ontologyLanguage ?? null,
+            started_at: card.startedAt ?? null,
+            completed_at: card.completedAt ?? null,
+            duration_ms: card.durationMs ?? null,
             input_text: card.text ?? text,
           },
       triplets: card.triplets ?? [],
@@ -315,6 +677,9 @@ function App() {
         prompt_type: card.promptType ?? null,
         embedding_model: card.embeddingModel ?? null,
         ontology_language: card.ontologyLanguage ?? null,
+        started_at: card.startedAt ?? null,
+        completed_at: card.completedAt ?? null,
+        duration_ms: card.durationMs ?? null,
       },
       triplets: card.triplets ?? [],
       highlight: card.highlight ?? [],
@@ -352,6 +717,42 @@ function App() {
     }, `comparison-bundle-${exportedAt.slice(0, 10)}.json`)
   }
 
+  function handleExportScientificFormat(formatId) {
+    const format = SCIENTIFIC_FORMATS.find(item => item.id === formatId)
+    if (!format) return
+
+    const exportedAt = new Date().toISOString()
+    const rows = getExportRows(cards, referenceCard, t)
+    const fileStem = `sdp-${safeFilePart(inputFingerprint)}-${exportedAt.slice(0, 10)}`
+
+    if (formatId === 'json') {
+      downloadJson({
+        schema_version: 1,
+        exported_at: exportedAt,
+        input_hash: inputFingerprint,
+        rows,
+      }, `${fileStem}.json`)
+      return
+    }
+
+    if (formatId === 'jsonld') {
+      downloadText(
+        JSON.stringify(rowsToJsonLd(rows, inputFingerprint), null, 2),
+        `${fileStem}.${format.extension}`,
+        format.mime
+      )
+      return
+    }
+
+    const content = formatId === 'csv'
+      ? rowsToCsv(rows)
+      : formatId === 'turtle'
+        ? rowsToTurtle(rows, inputFingerprint)
+        : rowsToBibtex(rows, inputFingerprint)
+
+    downloadText(content, `${fileStem}.${format.extension}`, format.mime)
+  }
+
   function handleOntologyLanguageChange(language) {
     setSelectedOntologyLanguage(language)
   }
@@ -372,6 +773,7 @@ function App() {
   async function handleGraphSend(sel) {
     if (cards.length >= 3) return
     const cardId = Date.now()
+    const startedAt = Date.now()
 
     setCards(prev => [...prev, {
       id:             cardId,
@@ -385,6 +787,9 @@ function App() {
       triplets:       [],
       highlight:      [],
       errorMessage:   '',
+      startedAt:      new Date(startedAt).toISOString(),
+      completedAt:    null,
+      durationMs:     null,
     }])
 
     try {
@@ -411,13 +816,29 @@ function App() {
         throw new Error(message)
       }
       const data = await res.json()
+      const completedAt = Date.now()
       setCards(prev => prev.map(c => c.id === cardId
-        ? { ...c, status: 'done', triplets: data.triplets, highlight: data.highlight ?? [], errorMessage: '' }
+        ? {
+            ...c,
+            status: 'done',
+            triplets: data.triplets,
+            highlight: data.highlight ?? [],
+            errorMessage: '',
+            completedAt: new Date(completedAt).toISOString(),
+            durationMs: completedAt - startedAt,
+          }
         : c
       ))
     } catch (error) {
+      const completedAt = Date.now()
       setCards(prev => prev.map(c => c.id === cardId
-        ? { ...c, status: 'error', errorMessage: error.message || t.app.llmRequestFailed }
+        ? {
+            ...c,
+            status: 'error',
+            errorMessage: error.message || t.app.llmRequestFailed,
+            completedAt: new Date(completedAt).toISOString(),
+            durationMs: completedAt - startedAt,
+          }
         : c
       ))
     }
@@ -438,6 +859,21 @@ function App() {
           <div>
             <h2>{t.app.experimentSetup}</h2>
             <p>{t.app.version}</p>
+          </div>
+        </section>
+
+        <section className="api-health-panel" aria-label={t.app.systemHealth}>
+          <div className="health-row">
+            <span>{t.app.wikonticApi}</span>
+            <strong>{selectedKg === 'wicontic' ? t.app.selected : t.app.onDemand}</strong>
+          </div>
+          <div className="health-row">
+            <span>{t.app.modelCatalog}</span>
+            <strong>{models.length || '-'}</strong>
+          </div>
+          <div className="health-row">
+            <span>{t.app.reproducibility}</span>
+            <strong>{inputFingerprint}</strong>
           </div>
         </section>
 
@@ -619,8 +1055,17 @@ function App() {
 
       <main className={`page ${submitted ? 'submitted' : ''}`}>
         <header className="topbar">
-          <nav className="topbar-tabs" aria-label={t.app.viewsAria}>
-            <button className="topbar-tab active" type="button">{t.app.overview}</button>
+          <nav className="workflow-steps" aria-label={t.app.workflowAria}>
+            {workflowSteps.map((step, index) => (
+              <span
+                key={step.id}
+                className={`workflow-step ${step.active ? 'active' : ''}`}
+                aria-current={step.active ? 'step' : undefined}
+              >
+                <span className="workflow-step-index">{index + 1}</span>
+                {step.label}
+              </span>
+            ))}
           </nav>
           <div className="topbar-actions">
             <div className="language-toggle" role="group" aria-label={t.language.ariaLabel}>
@@ -647,8 +1092,13 @@ function App() {
         <div className={`container ${submitted ? 'submitted' : ''}`}>
           <section className="hero-copy">
             <div>
+              <span className="hero-kicker">{t.app.empiricalKicker}</span>
               <h1 className="title">{t.app.title}</h1>
               <p className="subtitle">{t.app.subtitle}</p>
+              <div className="experiment-fingerprint" aria-label={t.app.experimentFingerprint}>
+                <span>{t.app.experimentFingerprint}</span>
+                <strong>{inputFingerprint}</strong>
+              </div>
             </div>
             <div className="summary-pills" aria-label={t.app.summaryAria}>
               <div className="summary-pill">
@@ -656,8 +1106,12 @@ function App() {
                 <strong>{String(cards.length).padStart(2, '0')}</strong>
               </div>
               <div className="summary-pill">
-                <span>{t.app.limit}</span>
-                <strong>{cards.length}/3</strong>
+                <span>{t.app.avgLatency}</span>
+                <strong>{formatDuration(averageDuration)}</strong>
+              </div>
+              <div className="summary-pill">
+                <span>{t.app.groundTruth}</span>
+                <strong>{referenceCard ? t.app.set : t.app.missing}</strong>
               </div>
             </div>
           </section>
@@ -666,17 +1120,24 @@ function App() {
             <div className="input-header">
               <div>
                 <span className="input-kicker">{t.app.inputParagraph}</span>
-                <h2>{t.app.researchText}</h2>
+                <h2 id="research-text-label">{t.app.researchText}</h2>
               </div>
-              <span className="input-status">{t.app.readyForBenchmark}</span>
+              <div className="input-mode-strip" aria-label={t.app.inputModesAria}>
+                <span className="input-mode active">{t.app.singleText}</span>
+                <span className="input-mode">{currentPromptLabel}</span>
+                <span className="input-mode">{currentSourceLabel}</span>
+              </div>
             </div>
             <div className="textarea-wrapper">
+              <label className="sr-only" htmlFor="research-text">{t.app.researchText}</label>
               <textarea
+                id="research-text"
                 className="text-input"
                 value={text}
                 onChange={(e) => setText(e.target.value.slice(0, MAX))}
                 placeholder={t.app.textPlaceholder}
                 rows={6}
+                aria-describedby="research-text-help"
               />
             </div>
             <div className="input-metrics">
@@ -684,46 +1145,66 @@ function App() {
                 {t.app.characters} <strong>{text.length}</strong> / {MAX}
               </span>
               <span>{t.app.tokens} <strong>{Math.ceil(text.trim().length / 4) || 0}</strong></span>
+              <span id="research-text-help">{t.app.readyForBenchmark}</span>
             </div>
           </section>
         </div>
 
         {submitted && (
           <section className="comparison-section">
-            <section className={`performance-summary ${referenceMetrics ? 'performance-summary--with-reference' : ''}`} aria-label={t.app.performanceSummaryAria}>
-              <div className="summary-metric">
-                <span>{t.app.totalConfigs}</span>
-                <strong>{cards.length}</strong>
-              </div>
-              <div className="summary-metric">
-                <span>{t.app.completed}</span>
-                <strong>{summaryStats.completedCount}</strong>
-              </div>
-              <div className="summary-metric">
-                <span>{t.app.triples}</span>
-                <strong>{summaryStats.tripleCount}</strong>
-              </div>
-              <div className="summary-metric">
-                <span>{t.app.entities}</span>
-                <strong>{summaryStats.entityCount}</strong>
-              </div>
-              <div className="summary-metric">
-                <span>{t.app.relations}</span>
-                <strong>{summaryStats.relationCount}</strong>
-              </div>
-              {referenceMetrics && (
-                <>
-                  <div className="summary-metric summary-metric--reference">
-                    <span>{t.app.precision}</span>
-                    <strong>{formatPercent(referenceMetrics.precision)}</strong>
-                  </div>
-                  <div className="summary-metric summary-metric--reference">
-                    <span>{t.app.recall}</span>
-                    <strong>{formatPercent(referenceMetrics.recall)}</strong>
-                  </div>
-                </>
-              )}
-            </section>
+            <div className="analysis-grid">
+              <section className={`performance-summary ${referenceMetrics ? 'performance-summary--with-reference' : ''}`} aria-label={t.app.performanceSummaryAria}>
+                <div className="summary-metric">
+                  <span>{t.app.totalConfigs}</span>
+                  <strong>{cards.length}</strong>
+                </div>
+                <div className="summary-metric">
+                  <span>{t.app.completed}</span>
+                  <strong>{summaryStats.completedCount}</strong>
+                </div>
+                <div className="summary-metric">
+                  <span>{t.app.avgLatency}</span>
+                  <strong>{formatDuration(averageDuration)}</strong>
+                </div>
+                <div className="summary-metric">
+                  <span>{t.app.triples}</span>
+                  <strong>{summaryStats.tripleCount}</strong>
+                </div>
+                <div className="summary-metric">
+                  <span>{t.app.entities}</span>
+                  <strong>{summaryStats.entityCount}</strong>
+                </div>
+                <div className="summary-metric">
+                  <span>{t.app.relations}</span>
+                  <strong>{summaryStats.relationCount}</strong>
+                </div>
+                {referenceMetrics && (
+                  <>
+                    <div className="summary-metric summary-metric--reference">
+                      <span>{t.app.precision}</span>
+                      <strong>{formatPercent(referenceMetrics.precision)}</strong>
+                    </div>
+                    <div className="summary-metric summary-metric--reference">
+                      <span>{t.app.recall}</span>
+                      <strong>{formatPercent(referenceMetrics.recall)}</strong>
+                    </div>
+                  </>
+                )}
+              </section>
+
+              <aside className="key-findings-panel" aria-labelledby="key-findings-title">
+                <span className="section-kicker">{t.app.keyFindings}</span>
+                <h2 id="key-findings-title">{t.app.findingsTitle}</h2>
+                <div className="finding-list">
+                  {experimentFindings.map(finding => (
+                    <article className={`finding-card finding-card--${finding.tone}`} key={`${finding.title}-${finding.body}`}>
+                      <h3>{finding.title}</h3>
+                      <p>{finding.body}</p>
+                    </article>
+                  ))}
+                </div>
+              </aside>
+            </div>
 
             <div className="comparison-header">
               <div>
@@ -735,7 +1216,7 @@ function App() {
                 <button
                   className="secondary-action-button"
                   type="button"
-                  disabled={cards.filter(card => card.status === 'done').length === 0 && !referenceCard}
+                  disabled={!hasExportableRows}
                   onClick={handleExportAll}
                 >
                   {t.app.exportAll}
@@ -766,6 +1247,7 @@ function App() {
                 <ResultCard
                   key={card.id}
                   slotLabel={getSlotLabel(cards.findIndex(item => item.id === card.id), t)}
+                  slotIndex={cards.findIndex(item => item.id === card.id)}
                   {...card}
                   kgLabel={getOptionLabel(KG_OPTIONS, card.kgType, t)}
                   promptLabel={getOptionLabel(PROMPT_OPTIONS, card.promptType, t)}
@@ -792,6 +1274,117 @@ function App() {
             </div>
 
             <TripleComparisonTable cards={cards} referenceCard={referenceCard} t={t} />
+
+            <section className="methodology-section" aria-labelledby="methodology-title">
+              <div className="methodology-intro">
+                <span className="section-kicker">{t.app.auditKicker}</span>
+                <h2 id="methodology-title">{t.app.methodologyTitle}</h2>
+                <p>{t.app.methodologyDescription}</p>
+              </div>
+
+              <div className="methodology-grid">
+                <article className="audit-card">
+                  <div className="section-heading-row">
+                    <h3>{t.app.auditTrail}</h3>
+                    <span>{auditEvents.length} {t.app.events}</span>
+                  </div>
+                  <ol className="audit-timeline">
+                    {auditEvents.map(event => (
+                      <li className={`audit-event audit-event--${event.status}`} key={event.id}>
+                        <span className="audit-marker" aria-hidden="true" />
+                        <div>
+                          <strong>{event.label}</strong>
+                          <p>{event.detail}</p>
+                        </div>
+                      </li>
+                    ))}
+                  </ol>
+                </article>
+
+                <article className="method-card">
+                  <div className="section-heading-row">
+                    <h3>{t.app.methodologyCard}</h3>
+                    <span>{t.app.reproducible}</span>
+                  </div>
+                  <dl className="method-list">
+                    <div>
+                      <dt>{t.app.source}</dt>
+                      <dd>{currentSourceLabel}</dd>
+                    </div>
+                    <div>
+                      <dt>{t.app.promptTech}</dt>
+                      <dd>{currentPromptLabel}</dd>
+                    </div>
+                    <div>
+                      <dt>{t.app.modelSelection}</dt>
+                      <dd>{model || '-'}</dd>
+                    </div>
+                    <div>
+                      <dt>{t.app.embeddingModel}</dt>
+                      <dd>{currentEmbeddingLabel}</dd>
+                    </div>
+                    <div>
+                      <dt>{t.app.ontology}</dt>
+                      <dd>{currentOntologyLabel}</dd>
+                    </div>
+                    <div>
+                      <dt>{t.app.inputHash}</dt>
+                      <dd>{inputFingerprint}</dd>
+                    </div>
+                  </dl>
+                </article>
+
+                <article className="export-panel">
+                  <div className="section-heading-row">
+                    <h3>{t.app.exportCenter}</h3>
+                    <span>{t.app.scientificFormats}</span>
+                  </div>
+                  <div className="format-grid" aria-label={t.app.scientificFormats}>
+                    {SCIENTIFIC_FORMATS.map(format => (
+                      <button
+                        className="format-chip"
+                        type="button"
+                        key={format.id}
+                        disabled={!hasExportableRows}
+                        onClick={() => handleExportScientificFormat(format.id)}
+                      >
+                        {format.label}
+                      </button>
+                    ))}
+                  </div>
+                  <button
+                    className="export-package-button"
+                    type="button"
+                    disabled={!hasExportableRows}
+                    onClick={handleExportAll}
+                  >
+                    {t.app.exportPackage}
+                  </button>
+                  <details className="raw-log">
+                    <summary>{t.app.rawDataLogs}</summary>
+                    <pre>{JSON.stringify({
+                      schema_version: 1,
+                      input_hash: inputFingerprint,
+                      slots: cards.map(card => ({
+                        id: card.id,
+                        status: card.status,
+                        model: card.model,
+                        kg_type: card.kgType,
+                        prompt_type: card.promptType,
+                        embedding_model: card.embeddingModel,
+                        ontology_language: card.ontologyLanguage,
+                        duration_ms: card.durationMs,
+                        triples: card.triplets?.length ?? 0,
+                      })),
+                      reference: referenceCard ? {
+                        file_name: referenceCard.fileName,
+                        triples: referenceCard.triplets.length,
+                      } : null,
+                    }, null, 2)}</pre>
+                  </details>
+                </article>
+              </div>
+            </section>
           </section>
         )}
       </main>
